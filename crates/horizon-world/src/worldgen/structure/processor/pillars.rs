@@ -62,21 +62,20 @@ pub struct Blocks {
     /// BlockState.isSolid (legacy solidity), for blocksMotion.
     solid: BoundBlockProperty,
     occlusion: BoundOcclusionFaces,
-    replaceable_by_trees: Arc<BTreeSet<BlockStateId>>,
-    unbreakable: BTreeSet<BlockStateId>,
+    replaceable_by_trees: Arc<crate::state_set::StateSet>,
+    unbreakable: crate::state_set::StateSet,
     /// Cobweb and bamboo sapling, which never block motion.
-    no_motion: BTreeSet<BlockStateId>,
-    structure_void: BTreeSet<BlockStateId>,
+    no_motion: crate::state_set::StateSet,
+    structure_void: crate::state_set::StateSet,
     /// Water and lava blocks (LiquidBlock), at every level.
-    liquid_blocks: BTreeSet<BlockStateId>,
+    liquid_blocks: crate::state_set::StateSet,
 }
 impl Blocks {
     fn decode(bindings: &FeatureBlockBindings<'_>) -> Result<Self, DecodeError> {
-        let block_set = |names: &[&str]| -> BTreeSet<BlockStateId> {
+        let block_set = |names: &[&str]| -> crate::state_set::StateSet {
             names
                 .iter()
                 .flat_map(|n| bindings.blocks.get(*n).into_iter().flat_map(|s| s.iter()))
-                .copied()
                 .collect()
         };
         let missing = || DecodeError::Field("pillar processor block properties");
@@ -699,7 +698,7 @@ impl YungPillar {
     ) -> Result<Self, DecodeError> {
         let target = state(&v["target_block"])?;
         Ok(Self {
-            target: bindings.registry().state(target).unwrap().name.clone(),
+            target: bindings.registry().state(target).unwrap().name.to_string(),
             output: YungRandomizer::decode(&v["target_block_output"], &state)?,
             pillar: YungRandomizer::decode(&v["pillar_states"], &state)?,
             keep_properties: v["keep_properties"].as_bool().unwrap_or(false),
@@ -788,7 +787,7 @@ impl StairPillar {
     fn stair(
         resources: &StructureResources,
         block: &str,
-        from: &std::collections::BTreeMap<String, String>,
+        from: &crate::intern::Props,
         facing: Option<&str>,
     ) -> Option<BlockStateId> {
         let registry = resources.registry;
@@ -799,7 +798,7 @@ impl StairPillar {
                 _ => from.get(key)?.as_str(),
             };
             if state.properties.contains_key(key) {
-                state.properties.insert(key.to_owned(), value.to_owned());
+                state.properties.insert(key.into(), value.into());
             }
         }
         registry.id(&state)

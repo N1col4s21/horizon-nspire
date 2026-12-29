@@ -1,0 +1,181 @@
+# Creative menu after play: the "Mobs" save (creative), played a while, then the creative inventory paged through, closed, opened again; the log has the heap at each.
+shot /home/you/fb-kit/run/v0-title.png
+key enter 200
+wait 2000
+key enter 200
+wait 60000
+shot /home/you/fb-kit/run/c0-open.png
+wait 30000
+key e 300
+wait 2500
+shot /home/you/fb-kit/run/c0a.png
+key 3 300
+wait 1500
+key 3 300
+wait 1500
+key 3 300
+wait 1500
+key 3 300
+wait 1500
+key 3 300
+wait 1500
+key 3 300
+wait 1500
+key 3 300
+wait 1500
+key 3 300
+wait 1500
+key 3 300
+wait 1500
+key 3 300
+wait 1500
+key 3 300
+wait 1500
+key 3 300
+wait 1500
+key 3 300
+wait 1500
+key 3 300
+wait 1500
+shot /home/you/fb-kit/run/c0b.png
+key 2 200
+wait 500
+key 2 200
+wait 400
+key 2 200
+wait 400
+key 2 200
+wait 400
+key 2 200
+wait 400
+key 2 200
+wait 400
+key 2 200
+wait 400
+key 2 200
+wait 400
+key 2 200
+wait 400
+key e 300
+wait 3000
+wait 15000
+key e 300
+wait 2500
+shot /home/you/fb-kit/run/c1a.png
+key 3 300
+wait 1500
+key 3 300
+wait 1500
+key 3 300
+wait 1500
+key 3 300
+wait 1500
+key 3 300
+wait 1500
+key 3 300
+wait 1500
+key 3 300
+wait 1500
+key 3 300
+wait 1500
+key 3 300
+wait 1500
+key 3 300
+wait 1500
+key 3 300
+wait 1500
+key 3 300
+wait 1500
+key 3 300
+wait 1500
+key 3 300
+wait 1500
+shot /home/you/fb-kit/run/c1b.png
+key 2 200
+wait 500
+key 2 200
+wait 400
+key 2 200
+wait 400
+key 2 200
+wait 400
+key 2 200
+wait 400
+key 2 200
+wait 400
+key 2 200
+wait 400
+key 2 200
+wait 400
+key 2 200
+wait 400
+key e 300
+wait 3000
+wait 15000
+key e 300
+wait 2500
+shot /home/you/fb-kit/run/c2a.png
+key 3 300
+wait 1500
+key 3 300
+wait 1500
+key 3 300
+wait 1500
+key 3 300
+wait 1500
+key 3 300
+wait 1500
+key 3 300
+wait 1500
+key 3 300
+wait 1500
+key 3 300
+wait 1500
+key 3 300
+wait 1500
+key 3 300
+wait 1500
+key 3 300
+wait 1500
+key 3 300
+wait 1500
+key 3 300
+wait 1500
+key 3 300
+wait 1500
+shot /home/you/fb-kit/run/c2b.png
+key 2 200
+wait 500
+key 2 200
+wait 400
+key 2 200
+wait 400
+key 2 200
+wait 400
+key 2 200
+wait 400
+key 2 200
+wait 400
+key 2 200
+wait 400
+key 2 200
+wait 400
+key 2 200
+wait 400
+key e 300
+wait 3000
+wait 15000
+key esc 200
+wait 800
+key 2 200
+wait 300
+key 2 200
+wait 300
+key 2 200
+wait 300
+key 2 200
+wait 300
+key 2 200
+wait 300
+key enter 200
+wait 8000

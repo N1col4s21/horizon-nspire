@@ -1,5 +1,6 @@
 //! Saved section palettes and storage-level chunk access. Changes here do not
 //! run block behavior, lighting, heightmaps, neighbor updates or scheduled ticks.
+pub use crate::intern::{Props, Sym};
 use crate::{
     DATA_VERSION,
     compression::invalid,
@@ -158,10 +159,12 @@ impl PalettedContainer {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+/// A block and its properties. The strings are interned (see `intern`): the
+/// registry holds tens of thousands of these.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct BlockState {
-    pub name: String,
-    pub properties: BTreeMap<String, String>,
+    pub name: Sym,
+    pub properties: Props,
 }
 impl BlockState {
     pub fn to_nbt(&self) -> Tag {
@@ -183,8 +186,8 @@ impl BlockState {
     pub fn from_nbt(tag: &Tag) -> io::Result<Self> {
         if let Tag::String(name) = tag {
             return Ok(Self {
-                name: name.to_string().map_err(|e| invalid(e.to_string()))?,
-                properties: BTreeMap::new(),
+                name: name.to_string().map_err(|e| invalid(e.to_string()))?.into(),
+                properties: Props::new(),
             });
         }
         let Some(Tag::String(name)) = tag.get("id") else {
@@ -206,8 +209,8 @@ impl BlockState {
             }
         }
         Ok(Self {
-            name: name.to_string().map_err(|e| invalid(e.to_string()))?,
-            properties,
+            name: name.to_string().map_err(|e| invalid(e.to_string()))?.into(),
+            properties: properties.into(),
         })
     }
 }

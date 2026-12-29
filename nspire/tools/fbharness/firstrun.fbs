@@ -1,0 +1,6 @@
+# After install-os.fbs: finish the first boot and look at the setup dialogs.
+wait 60000
+shot /home/you/fb-kit/fr60.png
+wait 60000
+shot /home/you/fb-kit/fr120.png
+save /home/you/fb-kit/fr.snap

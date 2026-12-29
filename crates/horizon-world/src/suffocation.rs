@@ -56,13 +56,13 @@ impl<'r> SuffocationRegistry<'r> {
             let id = BlockStateId(index as u32);
             let state = registry.state(id).unwrap();
             let definition = definitions
-                .get(&state.name)
+                .get(state.name.as_str())
                 .ok_or_else(|| invalid("missing suffocation definition"))?;
             let rule = match definition {
                 SuffocationDefinition::Always => Rule::Constant(true),
                 SuffocationDefinition::Never => Rule::Constant(false),
                 SuffocationDefinition::NotExtendedPiston => {
-                    Rule::Constant(match state.properties.get("extended").map(String::as_str) {
+                    Rule::Constant(match state.properties.get("extended").map(|v| v.as_str()) {
                         Some("false") => true,
                         Some("true") => false,
                         _ => return Err(invalid("invalid piston suffocation property")),
@@ -70,7 +70,7 @@ impl<'r> SuffocationRegistry<'r> {
                 }
                 SuffocationDefinition::ClosedShulker => Rule::Shulker,
                 SuffocationDefinition::TaggedFullCollision => {
-                    if !causes_suffocation.contains(&state.name) {
+                    if !causes_suffocation.contains(state.name.as_str()) {
                         Rule::Constant(false)
                     } else if let Some(shape) = collisions.cached_shapes().cached_shape(id)? {
                         let identity = std::ptr::from_ref(shape);

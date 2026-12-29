@@ -1,0 +1,48 @@
+# Performance settings: the screen (Options > Video Settings > Performance),
+# then the "Mobs" save played with the options file the PRE put there.
+key 2 200
+wait 400
+key enter 200
+wait 2500
+key 2 200
+wait 300
+key 2 200
+wait 300
+key 2 200
+wait 300
+key 2 200
+wait 300
+key enter 200
+wait 2000
+key 2 200
+wait 300
+key 2 200
+wait 300
+key 2 200
+wait 300
+key 2 200
+wait 300
+key enter 200
+wait 2000
+shot /home/you/fb-kit/run/p0-performance.png
+key esc 200
+wait 1500
+key esc 200
+wait 1500
+key esc 200
+wait 2500
+key enter 200
+wait 2500
+key enter 200
+wait 60000
+shot /home/you/fb-kit/run/p1-world.png
+key w 6000
+wait 2000
+shot /home/you/fb-kit/run/p2-walked.png
+wait 30000
+key esc 200
+wait 800
+key 2 200
+key 2 200
+key enter 200
+wait 8000

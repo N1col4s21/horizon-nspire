@@ -159,46 +159,109 @@ impl<'r> BlockPropertiesRegistry<'r> {
         let occlusion = CachedCollisionRegistry::from_table(
             table.nested("occlusion", "block occlusion shapes")?,
         )?;
+        Self::from_parts(definitions, &occlusion, collisions)
+    }
+    /// horizon-nspire: the parsed block-properties.nbt (definition flags and
+    /// occlusion shapes), for the calculator, which can't parse the file.
+    pub fn nspire_pack_table(
+        table: BlockTable<'_, '_>,
+        collisions: &CachedCollisionRegistry<'r>,
+        w: &mut horizon_core::pack::Writer,
+    ) -> io::Result<()> {
+        let parsed = Self::from_table(table.clone(), collisions)?;
+        w.tag("block-properties");
+        w.len(parsed.definitions.len());
+        for (name, d) in &parsed.definitions {
+            w.str(name);
+            w.u8(u8::from(d.force_solid_on)
+                | u8::from(d.force_solid_off) << 1
+                | u8::from(d.replaceable) << 2
+                | u8::from(d.liquid) << 3
+                | u8::from(d.can_occlude) << 4);
+        }
+        CachedCollisionRegistry::from_table(table.nested("occlusion", "block occlusion shapes")?)?
+            .nspire_pack(w);
+        Ok(())
+    }
+    pub fn nspire_unpack(
+        r: &mut horizon_core::pack::Reader,
+        collisions: &CachedCollisionRegistry<'r>,
+    ) -> horizon_core::pack::Result<Self> {
+        use horizon_core::pack::PackError;
+        r.tag("block-properties")?;
+        let mut definitions = BTreeMap::new();
+        for _ in 0..r.len()? {
+            let name = r.str()?.to_string();
+            let flags = r.u8()?;
+            definitions.insert(
+                name,
+                BlockDefinitionProperties {
+                    force_solid_on: flags & 1 != 0,
+                    force_solid_off: flags & 2 != 0,
+                    replaceable: flags & 4 != 0,
+                    liquid: flags & 8 != 0,
+                    can_occlude: flags & 16 != 0,
+                },
+            );
+        }
+        let occlusion = CachedCollisionRegistry::nspire_unpack(r, collisions.registry())?;
+        crate::nspire::trace("blocks: occlusion shapes unpacked");
+        Self::from_parts(definitions, &occlusion, collisions).map_err(|e| PackError(e.to_string()))
+    }
+    fn from_parts(
+        definitions: BTreeMap<String, BlockDefinitionProperties>,
+        occlusion: &CachedCollisionRegistry<'_>,
+        collisions: &CachedCollisionRegistry<'r>,
+    ) -> io::Result<Self> {
+        let registry = collisions.registry();
         let mut result = Vec::with_capacity(registry.len());
         let mut faces = Vec::with_capacity(registry.len());
-        let mut face_cache = HashMap::new();
+        // horizon-nspire: the occlusion results of each shape storage, worked
+        // out once. Shapes that share storage have the same geometry; keyed by
+        // shape identity, every state's shape cached its own face shapes
+        // (15 MB at once for the unpacked tables).
+        let mut shape_cache = HashMap::<usize, (u8, bool)>::new();
+        let occluding = BlockDefinitionProperties {
+            force_solid_on: false,
+            force_solid_off: false,
+            replaceable: false,
+            liquid: false,
+            can_occlude: true,
+        };
         for id in 0..registry.len() {
             let id = BlockStateId(id as u32);
             let state = registry.state(id).unwrap();
             let properties = definitions
-                .get(&state.name)
+                .get(state.name.as_str())
                 .ok_or_else(|| invalid("missing block definition properties"))?;
             let shape = occlusion
                 .cached_shape(id)?
                 .ok_or_else(|| invalid("missing block occlusion shape"))?;
-            let mask = if properties.can_occlude {
-                let key = std::ptr::from_ref(shape);
-                if let Some(mask) = face_cache.get(&key) {
-                    *mask
-                } else {
-                    let mask = properties
-                        .calculate_full_occlusion_faces(shape)
-                        .map_err(|e| invalid(e.to_string()))?;
-                    face_cache.insert(key, mask);
-                    mask
+            let (mask, solid_render) = if properties.can_occlude {
+                match shape_cache.get(&shape.nspire_storage_key()) {
+                    Some(v) => *v,
+                    None => {
+                        let v = (
+                            occluding
+                                .calculate_full_occlusion_faces(shape)
+                                .map_err(|e| invalid(e.to_string()))?,
+                            occluding
+                                .calculate_solid_render(shape)
+                                .map_err(|error| invalid(error.to_string()))?,
+                        );
+                        shape_cache.insert(shape.nspire_storage_key(), v);
+                        v
+                    }
                 }
             } else {
-                0
+                (0, false)
             };
             faces.push(mask);
             result.push(
                 u8::from(properties.calculate_solid(collisions.cached_shape(id)?))
                     | (u8::from(properties.replaceable) << 1)
                     | (u8::from(properties.liquid) << 2)
-                    | (u8::from(
-                        properties
-                            .calculate_solid_render(
-                                occlusion
-                                    .cached_shape(id)?
-                                    .ok_or_else(|| invalid("missing block occlusion shape"))?,
-                            )
-                            .map_err(|error| invalid(error.to_string()))?,
-                    ) << 3)
+                    | (u8::from(solid_render) << 3)
                     | if properties.can_occlude {
                         CAN_OCCLUDE
                     } else {

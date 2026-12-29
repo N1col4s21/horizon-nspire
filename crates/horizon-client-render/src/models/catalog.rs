@@ -38,8 +38,105 @@ pub struct BakedModel {
     pub ambient_occlusion: bool,
     /// The model's particle slot also exists for models without block faces.
     pub particle: Option<u32>,
-    pub faces: Vec<BakedFace>,
+    pub faces: FaceList,
     pub cube: Option<[super::cube::CubeStyle; 6]>,
+}
+/// A model's faces: its own list, or (horizon-nspire, see
+/// `StateModels::nspire_strip_baking_data`) indices into a pool of distinct
+/// faces every model shares: 79,851 faces hold only 46,385 distinct ones.
+pub enum FaceList {
+    Owned(Vec<BakedFace>),
+    Shared(std::sync::Arc<FacePool>, Box<[u32]>),
+}
+/// horizon-nspire: the pooled faces, in pieces of `FacePool::PIECE` (the
+/// calculator's fragmented heap has no room for 46,385 faces in one block).
+#[derive(Default)]
+pub struct FacePool {
+    pieces: Vec<Vec<BakedFace>>,
+    len: usize,
+}
+impl FacePool {
+    const PIECE: usize = 512;
+    /// Adds a face; its index.
+    pub fn push(&mut self, face: BakedFace) -> u32 {
+        if self.pieces.last().is_none_or(|p| p.len() == Self::PIECE) {
+            self.pieces.push(Vec::with_capacity(Self::PIECE));
+        }
+        self.pieces.last_mut().unwrap().push(face);
+        self.len += 1;
+        (self.len - 1) as u32
+    }
+    pub fn len(&self) -> usize {
+        self.len
+    }
+    pub fn is_empty(&self) -> bool {
+        self.len == 0
+    }
+    #[inline]
+    pub fn get(&self, i: usize) -> &BakedFace {
+        &self.pieces[i / Self::PIECE][i % Self::PIECE]
+    }
+    pub fn iter(&self) -> impl Iterator<Item = &BakedFace> {
+        self.pieces.iter().flatten()
+    }
+    pub fn shrink_to_fit(&mut self) {
+        if let Some(p) = self.pieces.last_mut() {
+            p.shrink_to_fit();
+        }
+    }
+}
+impl FaceList {
+    pub fn iter(&self) -> FaceIter<'_> {
+        match self {
+            Self::Owned(faces) => FaceIter::Owned(faces.iter()),
+            Self::Shared(pool, indices) => FaceIter::Shared(pool, indices.iter()),
+        }
+    }
+    pub fn len(&self) -> usize {
+        match self {
+            Self::Owned(faces) => faces.len(),
+            Self::Shared(_, indices) => indices.len(),
+        }
+    }
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+    pub fn clear(&mut self) {
+        *self = Self::Owned(Vec::new());
+    }
+}
+impl From<Vec<BakedFace>> for FaceList {
+    fn from(faces: Vec<BakedFace>) -> Self {
+        Self::Owned(faces)
+    }
+}
+#[derive(Clone)]
+pub enum FaceIter<'a> {
+    Owned(std::slice::Iter<'a, BakedFace>),
+    Shared(&'a FacePool, std::slice::Iter<'a, u32>),
+}
+impl<'a> Iterator for FaceIter<'a> {
+    type Item = &'a BakedFace;
+    #[inline]
+    fn next(&mut self) -> Option<&'a BakedFace> {
+        match self {
+            Self::Owned(it) => it.next(),
+            Self::Shared(pool, it) => it.next().map(|&i| pool.get(i as usize)),
+        }
+    }
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        match self {
+            Self::Owned(it) => it.size_hint(),
+            Self::Shared(_, it) => it.size_hint(),
+        }
+    }
+}
+impl<'a> IntoIterator for &'a FaceList {
+    type Item = &'a BakedFace;
+    type IntoIter = FaceIter<'a>;
+    fn into_iter(self) -> FaceIter<'a> {
+        self.iter()
+    }
 }
 type VariantKey = (String, [u8; 3], bool);
 /// Empty by default: no state has a model (a dedicated server, which draws
@@ -57,6 +154,221 @@ fn key(variant: &Variant) -> VariantKey {
     (variant.model.clone(), variant.rotations, variant.uv_lock)
 }
 impl StateModels {
+    /// horizon-nspire: (baked models, their faces, states, definitions) for
+    /// memory profiling.
+    pub fn nspire_stats(&self) -> (usize, usize, usize, usize) {
+        let faces = self.baked.iter().map(|(_, m)| m.faces.len()).sum();
+        (self.baked.len(), faces, self.states.len(), self.choices.len())
+    }
+    /// horizon-nspire: the catalog to a pack (horizon_core::pack), after
+    /// `nspire_strip_baking_data` (faces pooled): the pool once, then each
+    /// model's indices into it.
+    pub fn nspire_pack(&self, w: &mut horizon_core::pack::Writer) {
+        w.tag("state-models");
+        w.seq(&self.choices, |w, c| c.nspire_pack(w));
+        w.seq(&self.states, |w, s| {
+            w.opt(s.as_ref(), |w, (definition, selected)| {
+                w.len(*definition);
+                selected.nspire_pack(w);
+            })
+        });
+        let pool = match self.baked.first().map(|(_, m)| &m.faces) {
+            Some(FaceList::Shared(pool, _)) => pool.clone(),
+            None => std::sync::Arc::new(FacePool::default()),
+            Some(FaceList::Owned(_)) => panic!("pack a catalog after nspire_strip_baking_data"),
+        };
+        w.seq(&self.baked, |w, (variant, model)| {
+            variant.nspire_pack(w);
+            w.bool(model.ambient_occlusion);
+            w.opt(model.particle, |w, p| w.u32(p));
+            let FaceList::Shared(own, list) = &model.faces else {
+                panic!("pack a catalog after nspire_strip_baking_data");
+            };
+            assert!(std::sync::Arc::ptr_eq(own, &pool), "one face pool per catalog");
+            w.seq(list, |w, i| w.u32(*i));
+            w.opt(model.cube.as_ref(), |w, styles| {
+                for s in styles {
+                    w.u32(s.layer);
+                    s.uv.iter().for_each(|v| w.u8(*v as u8));
+                    w.u32(s.shade_bits);
+                }
+            });
+        });
+        // the pool last: a reader keeping a few states streams past the rest
+        w.len(pool.len());
+        for face in pool.iter() {
+            face.quad.nspire_pack(w);
+            w.u32(face.layer);
+            w.bool(face.opaque);
+            w.bool(face.translucent);
+        }
+    }
+    pub fn nspire_unpack(r: &mut horizon_core::pack::Reader) -> horizon_core::pack::Result<Self> {
+        Self::nspire_unpack_for(r, None)
+    }
+    /// horizon-nspire: `keep`, by state id: the states whose models' faces are
+    /// loaded (the others draw nothing). The calculator keeps those of its
+    /// world, a few hundred of 35,723.
+    pub fn nspire_unpack_for(
+        r: &mut horizon_core::pack::Reader,
+        keep: Option<&dyn Fn(usize) -> bool>,
+    ) -> horizon_core::pack::Result<Self> {
+        use horizon_core::pack::PackError;
+        r.tag("state-models")?;
+        let choices = r.seq(CompiledChoices::nspire_unpack)?;
+        let states = r.seq(|r| {
+            r.opt(|r| Ok((r.len()?, SelectedModels::nspire_unpack(r)?)))
+        })?;
+        let mut baked = r.seq(|r| {
+            let variant = Variant::nspire_unpack(r)?;
+            let ambient_occlusion = r.bool()?;
+            let particle = r.opt(|r| r.u32())?;
+            let list = r.seq(|r| r.u32())?;
+            let cube = r.opt(|r| {
+                let mut styles = [super::cube::CubeStyle {
+                    layer: 0,
+                    uv: [0; 6],
+                    shade_bits: 0,
+                }; 6];
+                for s in &mut styles {
+                    s.layer = r.u32()?;
+                    for v in &mut s.uv {
+                        *v = r.u8()? as i8;
+                    }
+                    s.shade_bits = r.u32()?;
+                }
+                Ok(styles)
+            })?;
+            Ok((variant, ambient_occlusion, particle, list, cube))
+        })?;
+        // the models the kept states can select, then their faces
+        let mut used_model = vec![keep.is_none(); baked.len()];
+        if let Some(keep) = keep {
+            for (id, s) in states.iter().enumerate() {
+                if let Some((choice, _)) = s
+                    && keep(id)
+                {
+                    for m in choices[*choice].nspire_values() {
+                        if let Some(u) = used_model.get_mut(m as usize) {
+                            *u = true;
+                        }
+                    }
+                }
+            }
+        }
+        let faces = r.len()?;
+        let mut used_face = vec![false; faces];
+        for (i, b) in baked.iter_mut().enumerate() {
+            if !used_model[i] {
+                b.3.clear();
+            }
+            for &f in &b.3 {
+                *used_face.get_mut(f as usize).ok_or_else(|| PackError("face index out of range".into()))? = true;
+            }
+        }
+        let mut pool = FacePool::default();
+        let mut remap = vec![u32::MAX; faces];
+        for i in 0..faces {
+            let face = BakedFace {
+                quad: ModelQuad::nspire_unpack(r)?,
+                layer: r.u32()?,
+                opaque: r.bool()?,
+                translucent: r.bool()?,
+            };
+            if used_face[i] {
+                remap[i] = pool.push(face);
+            }
+        }
+        pool.shrink_to_fit();
+        let pool = std::sync::Arc::new(pool);
+        let baked = baked
+            .into_iter()
+            .map(|(variant, ambient_occlusion, particle, list, cube)| {
+                let list: Box<[u32]> = list.iter().map(|&f| remap[f as usize]).collect();
+                (
+                    variant,
+                    BakedModel {
+                        ambient_occlusion,
+                        particle,
+                        faces: FaceList::Shared(pool.clone(), list),
+                        cube,
+                    },
+                )
+            })
+            .collect();
+        Ok(Self {
+            choices,
+            states,
+            baked,
+        })
+    }
+    /// horizon-nspire: everything a face carries after baking, as a key.
+    fn face_key(face: &BakedFace) -> String {
+        format!(
+            "{:?}{:?}{:?}{:?}{:?}{}{}{}{}",
+            face.quad.positions,
+            face.quad.uv,
+            face.quad.facing,
+            face.quad.cull,
+            face.quad.shade_direction_override,
+            face.quad.tint_index,
+            face.quad.light_emission,
+            face.quad.material.force_translucent,
+            face.layer * 4 + face.opaque as u32 * 2 + face.translucent as u32
+        )
+    }
+    /// horizon-nspire: distinct faces by value across all models.
+    pub fn nspire_distinct_faces(&self) -> usize {
+        let mut seen = std::collections::HashSet::new();
+        for (_, model) in &self.baked {
+            for face in &model.faces {
+                seen.insert(Self::face_key(face));
+            }
+        }
+        seen.len()
+    }
+    /// horizon-nspire: (multipart states, their part indices in all).
+    pub fn nspire_multipart(&self) -> (usize, usize) {
+        let mut states = 0;
+        let mut parts = 0;
+        for (_, selected) in self.states.iter().flatten() {
+            if let SelectedModels::Multipart(p) = selected {
+                states += 1;
+                parts += p.len();
+            }
+        }
+        (states, parts)
+    }
+    /// horizon-nspire: drop what only baking needed. Each face kept its
+    /// sprite's name (a heap string per face, 79,851 of them) next to the
+    /// sprite's layer, which is what meshing reads.
+    /// Then every model's faces move into one pool of distinct faces.
+    pub fn nspire_strip_baking_data(&mut self) {
+        let mut pool = FacePool::default();
+        let mut ids: std::collections::HashMap<String, u32> = std::collections::HashMap::new();
+        let mut lists: Vec<Box<[u32]>> = Vec::with_capacity(self.baked.len());
+        for (_, model) in &mut self.baked {
+            let faces = match std::mem::replace(&mut model.faces, FaceList::Owned(Vec::new())) {
+                FaceList::Owned(faces) => faces,
+                FaceList::Shared(..) => unreachable!("faces are pooled once"),
+            };
+            let mut list = Vec::with_capacity(faces.len());
+            for mut face in faces {
+                face.quad.material.sprite = String::new();
+                let key = Self::face_key(&face);
+                let id = *ids.entry(key).or_insert_with(|| pool.push(face));
+                list.push(id);
+            }
+            lists.push(list.into_boxed_slice());
+        }
+        drop(ids);
+        pool.shrink_to_fit();
+        let pool = std::sync::Arc::new(pool);
+        for ((_, model), list) in self.baked.iter_mut().zip(lists) {
+            model.faces = FaceList::Shared(pool.clone(), list);
+        }
+        self.baked.shrink_to_fit();
+    }
     pub fn load(
         root: &Path,
         registry: &BlockRegistry,
@@ -251,7 +563,7 @@ impl StateModels {
             let model = BakedModel {
                 ambient_occlusion: model.ambient_occlusion,
                 particle,
-                faces,
+                faces: faces.into(),
                 cube,
             };
             baked.push((variant, model));
@@ -321,10 +633,10 @@ impl StateModels {
 
 pub fn descriptor(name: &str, overrides: &[(&str, &str)]) -> BlockState {
     BlockState {
-        name: format!("minecraft:{name}"),
+        name: format!("minecraft:{name}").into(),
         properties: overrides
             .iter()
-            .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+            .map(|(k, v)| (*k, *v))
             .collect(),
     }
 }

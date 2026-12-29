@@ -460,7 +460,7 @@ pub fn poi_type(state: &horizon_world::chunk::BlockState) -> Option<(&'static st
         "test_instance_block" => ("minecraft:test_instance", 0),
         // PoiTypes.BEDS is the sixteen colours: no straw bed.
         bed if bed.ends_with("_bed") && bed != "straw_bed" => {
-            if state.properties.get("part").map(String::as_str) != Some("head") {
+            if state.properties.get("part").map(|v| v.as_str()) != Some("head") {
                 return None;
             }
             ("minecraft:home", 1)
@@ -478,8 +478,8 @@ impl SaveTables {
             let state = registry
                 .state(BlockStateId(id as u32))
                 .expect("registry state");
-            if block_names.last() != Some(&state.name) {
-                block_names.push(state.name.clone());
+            if block_names.last().map(String::as_str) != Some(state.name.as_str()) {
+                block_names.push(state.name.to_string());
             }
             default_state
                 .push(registry.default_state(&state.name) == Some(BlockStateId(id as u32)));
@@ -1409,7 +1409,7 @@ pub fn encode_with(
     let block_name = |p: &(i32, i32, i32)| -> String {
         registry
             .state(chunk.block(p.0 & 15, p.1, p.2 & 15))
-            .map_or_else(String::new, |s| s.name.clone())
+            .map_or_else(String::new, |s| s.name.to_string())
     };
     let mut block_entities: Vec<Tag> = chunk
         .block_entities

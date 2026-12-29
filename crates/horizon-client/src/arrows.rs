@@ -343,7 +343,7 @@ impl ArrowScene<'_, '_> {
             .state(state)?
             .properties
             .get(name)
-            .map(String::as_str)
+            .map(|v| v.as_str())
     }
     /// `ClipContext.Block.COLLIDER` with `Fluid.NONE`: the first block hit.
     fn clip(&self, from: Vec3, to: Vec3) -> Option<(Vec3, BlockPos, [i32; 3])> {

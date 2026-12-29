@@ -19,7 +19,7 @@ use std::{collections::BTreeSet, sync::Arc};
 pub struct BlockPileFeature {
     provider: BlockStateProvider,
     air: [BlockStateId; 3],
-    paths: Arc<BTreeSet<BlockStateId>>,
+    paths: Arc<crate::state_set::StateSet>,
 }
 #[derive(Debug)]
 pub enum BlockPileError<E> {

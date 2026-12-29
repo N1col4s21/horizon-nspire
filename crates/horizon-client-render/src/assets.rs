@@ -109,7 +109,7 @@ impl Assets {
             return Err(invalid("resources do not match Horizon's pinned data version").into());
         }
         let (registry, flags) =
-            BlockRegistry::from_facts_json_with_flags(File::open(root.join("facts.json"))?)?;
+            BlockRegistry::from_facts_json_with_flags(horizon_core::nspire_fs::open(&root.join("facts.json"))?)?;
         let bundle: Value =
             serde_json::from_reader(BufReader::new(File::open(root.join("block-tags.json"))?))?;
         let mut definitions = TagDefinitions::default();
@@ -202,12 +202,108 @@ impl RenderAssets {
     pub fn load(root: &Path, assets: &Assets) -> Result<Self> {
         Self::load_with(root, assets, true)
     }
+    /// horizon-nspire: the block models and the sprites' layers and UVs as
+    /// [`RenderAssets::load`] makes them (so meshes are identical), without
+    /// the 64px layer array (~20 MiB; the calculator's rasterizer has its own
+    /// 16px copy), the item model library (~8 MiB) or the sprite disk cache.
+    pub fn load_for_calculator(root: &Path, assets: &Assets) -> Result<Self> {
+        Self::load_inner(root, assets, true, true)
+    }
     fn load_with(root: &Path, assets: &Assets, draws: bool) -> Result<Self> {
+        Self::load_inner(root, assets, draws, false)
+    }
+    /// horizon-nspire: [`RenderAssets::load_for_calculator`]'s result to a
+    /// pack (horizon_core::pack). The layer array, item models, placements and
+    /// gallery are empty in that mode and are not written.
+    pub fn nspire_pack(&self, w: &mut horizon_core::pack::Writer) {
+        w.tag("render-assets");
+        w.u32(self.sprite_size);
+        w.u32(self.sprite_minimum_size);
+        w.u32(self.texture_layers);
+        self.model_catalog.nspire_pack(w);
+        w.seq(&self.animations, |w, a| a.nspire_pack(w));
+        let layers: Vec<(&String, &u32)> = self.sprite_layers.iter().collect();
+        w.seq(&layers, |w, (name, layer)| {
+            w.str(name);
+            w.u32(**layer);
+        });
+        w.seq(&self.translucent_layers, |w, t| w.bool(*t));
+        w.seq(&self.sprite_mips, |w, m| {
+            w.u32(m.native_size);
+            w.u8(match m.strategy {
+                crate::mipmap::Strategy::Auto => 0,
+                crate::mipmap::Strategy::Mean => 1,
+                crate::mipmap::Strategy::Cutout => 2,
+                crate::mipmap::Strategy::StrictCutout => 3,
+                crate::mipmap::Strategy::DarkCutout => 4,
+            });
+            w.f32(m.alpha_cutoff_bias);
+            w.bool(m.has_transparent);
+            w.bool(m.item);
+        });
+    }
+    pub fn nspire_unpack(r: &mut horizon_core::pack::Reader) -> Result<Self> {
+        Self::nspire_unpack_for(r, None)
+    }
+    /// horizon-nspire: with only the states `keep` takes drawn (see
+    /// `StateModels::nspire_unpack_for`).
+    pub fn nspire_unpack_for(r: &mut horizon_core::pack::Reader, keep: Option<&dyn Fn(usize) -> bool>) -> Result<Self> {
+        use crate::mipmap::{Settings, Strategy};
+        r.tag("render-assets")?;
+        let sprite_size = r.u32()?;
+        let sprite_minimum_size = r.u32()?;
+        let texture_layers = r.u32()?;
+        let model_catalog = crate::models::StateModels::nspire_unpack_for(r, keep)?;
+        let animations = r.seq(crate::sprites::SpriteAnimation::nspire_unpack)?;
+        let sprite_layers = r
+            .seq(|r| Ok((r.str()?.to_owned(), r.u32()?)))?
+            .into_iter()
+            .collect();
+        let translucent_layers = r.seq(|r| r.bool())?;
+        let sprite_mips = r.seq(|r| {
+            Ok(Settings {
+                native_size: r.u32()?,
+                strategy: match r.u8()? {
+                    0 => Strategy::Auto,
+                    1 => Strategy::Mean,
+                    2 => Strategy::Cutout,
+                    3 => Strategy::StrictCutout,
+                    4 => Strategy::DarkCutout,
+                    b => {
+                        return Err(horizon_core::pack::PackError(format!("bad mip strategy {b}")));
+                    }
+                },
+                alpha_cutoff_bias: r.f32()?,
+                has_transparent: r.bool()?,
+                item: r.bool()?,
+            })
+        })?;
+        Ok(Self {
+            sprite_size,
+            sprite_minimum_size,
+            pixels: Vec::new(),
+            texture_layers,
+            model_catalog,
+            model_library: Err("item models are not loaded on the calculator".to_owned()),
+            model_placements: Vec::new(),
+            model_gallery: Vec::new(),
+            animations,
+            sprite_layers,
+            translucent_layers,
+            sprite_mips,
+        })
+    }
+    fn load_inner(root: &Path, assets: &Assets, draws: bool, calculator: bool) -> Result<Self> {
         let registry = assets.registry;
-        let mut sprites = crate::sprites::Sprites::with_disk_cache(root);
+        let mut sprites = if calculator {
+            crate::sprites::Sprites::default()
+        } else {
+            crate::sprites::Sprites::with_disk_cache(root)
+        };
         for name in MATERIALS {
             sprites.insert(root, &format!("minecraft:block/{name}"))?;
         }
+        horizon_world::nspire::trace("render: material sprites");
         // A server draws no block and no item: its block models (about 24 MB
         // baked) and item model library (7 MB) stay empty.
         let parsed = if draws {
@@ -215,12 +311,23 @@ impl RenderAssets {
         } else {
             crate::model_library::ParsedModels::default()
         };
-        let models = if draws {
+        horizon_world::nspire::trace("render: parsed models (model library JSON)");
+        let mut models = if draws {
             crate::models::prepare_with_models(root, registry, &mut sprites, &parsed)?
         } else {
             crate::models::PreparedModels::default()
         };
-        let model_library = parsed.into_item_library();
+        if calculator {
+            models.catalog.nspire_strip_baking_data();
+        }
+        horizon_world::nspire::trace("render: baked block models");
+        let model_library = if calculator {
+            drop(parsed);
+            Err("item models are not loaded on the calculator".to_owned())
+        } else {
+            parsed.into_item_library()
+        };
+        horizon_world::nspire::trace("render: item model library");
         // Fluids are drawn by the fluid renderer, not block models; breaking
         // progress uses the destroy-stage overlays.
         for name in [
@@ -238,12 +345,16 @@ impl RenderAssets {
         if draws {
             crate::native_emissive::load(root, &mut sprites);
         }
+        horizon_world::nspire::trace("render: fluid/destroy/emissive sprites");
         sprites.save_disk_cache();
-        if draws {
+        if calculator {
+            sprites.finish_layers_only();
+        } else if draws {
             sprites.finish();
         } else {
             sprites.finish_without_pixels();
         }
+        horizon_world::nspire::trace("render: sprite pixels finished");
         // `finish` grows the buffer by doubling: keep only the bytes in use.
         sprites.pixels.shrink_to_fit();
         Ok(Self {

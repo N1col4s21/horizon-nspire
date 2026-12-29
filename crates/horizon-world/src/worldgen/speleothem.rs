@@ -17,9 +17,9 @@ use std::{collections::BTreeSet, sync::Arc};
 #[derive(Clone, Debug)]
 pub struct SpeleothemFeature {
     base: BlockStateId,
-    base_states: Arc<BTreeSet<BlockStateId>>,
-    replace: Arc<BTreeSet<BlockStateId>>,
-    empty_or_water: BTreeSet<BlockStateId>,
+    base_states: Arc<crate::state_set::StateSet>,
+    replace: Arc<crate::state_set::StateSet>,
+    empty_or_water: crate::state_set::StateSet,
     // Direction (up/down), thickness (tip/frustum), waterlogged. Unsupported
     // properties remain deferred placement failures, as in the native codec.
     pointed: [[Option<[Option<BlockStateId>; 2]>; 2]; 2],
@@ -72,7 +72,7 @@ impl SpeleothemFeature {
                     *entry = Some([false, true].map(|water| {
                         let mut wet = state.clone();
                         wet.properties
-                            .insert("waterlogged".into(), water.to_string());
+                            .insert("waterlogged".into(), water.to_string().into());
                         registry.id(&wet)
                     }));
                 }
@@ -98,7 +98,7 @@ impl SpeleothemFeature {
                 }
             }
         }
-        let mut empty_or_water = BTreeSet::from(bindings.air);
+        let mut empty_or_water = crate::state_set::StateSet::from(bindings.air);
         empty_or_water.extend(
             bindings
                 .blocks
@@ -109,7 +109,7 @@ impl SpeleothemFeature {
         );
         Ok(Self {
             base,
-            base_states: bindings.blocks[&registry.state(base).unwrap().name].clone(),
+            base_states: bindings.blocks[registry.state(base).unwrap().name.as_str()].clone(),
             replace: bindings
                 .predicate_block_set(required(&object, "replaceable_blocks")?.get())?,
             empty_or_water,

@@ -1,0 +1,76 @@
+# Small world speed test: Options World Size 12 -> 2x2, a new world (Trees) made, walked a little; its chunk and mesh files fetched to compare builds.
+key 2 200
+key enter 200
+wait 1500
+key 2 200
+key 2 200
+key 4 200
+key 4 200
+key 4 200
+wait 500
+shot /home/you/fb-kit/run/o0-options.png
+key esc 200
+wait 1500
+key enter 200
+wait 1500
+key enter 200
+wait 1500
+key 2 200
+key 2 200
+key 2 200
+key del 200
+key del 200
+key del 200
+key del 200
+key del 200
+key del 200
+key del 200
+key del 200
+key del 200
+type Trees
+wait 500
+key tab 200
+key enter 200
+key enter 200
+wait 500
+key 2 200
+key 2 200
+key 2 200
+key enter 200
+wait 60000
+shot /home/you/fb-kit/run/g0-making.png
+wait 60000
+shot /home/you/fb-kit/run/g1-making.png
+wait 60000
+shot /home/you/fb-kit/run/g2-making.png
+wait 60000
+shot /home/you/fb-kit/run/g3-making.png
+wait 60000
+shot /home/you/fb-kit/run/g4-making.png
+key 6 1500
+shot /home/you/fb-kit/run/m0-start.png
+key w 3000
+key space 300
+shot /home/you/fb-kit/run/w0-walking.png
+key w 3000
+key space 300
+shot /home/you/fb-kit/run/w1-walking.png
+key w 3000
+key space 300
+shot /home/you/fb-kit/run/w2-walking.png
+key esc 200
+wait 600
+key 2 200
+key 2 200
+key enter 200
+wait 6000
+get /Horizon/hzr/saves/Trees/chunks.tns /home/you/fb-kit/run/chunks.tns
+get /Horizon/hzr/saves/Trees/meshes.tns /home/you/fb-kit/run/meshes.tns
+key esc 200
+wait 800
+key 2 200
+key 2 200
+key 2 200
+key enter 200
+wait 4000
+shot /home/you/fb-kit/run/q0-quit.png

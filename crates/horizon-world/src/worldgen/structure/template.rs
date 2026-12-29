@@ -93,10 +93,10 @@ pub(super) fn read_state(registry: &BlockRegistry, tag: &Tag) -> BlockStateId {
                 continue;
             };
             let value = value.to_string_lossy();
-            if let Some(slot) = state.properties.get_mut(&key) {
-                let previous = std::mem::replace(slot, value);
+            if state.properties.contains_key(&key) {
+                let previous = state.properties.insert((&*key).into(), (&*value).into()).unwrap();
                 if registry.id(&state).is_none() {
-                    *state.properties.get_mut(&key).unwrap() = previous;
+                    state.properties.insert((&*key).into(), previous);
                 }
             }
         }
@@ -116,14 +116,12 @@ pub(super) fn parse_state_string(registry: &BlockRegistry, text: &str) -> Option
         format!("minecraft:{name}")
     };
     let mut descriptor = BlockState {
-        name,
+        name: name.into(),
         properties: Default::default(),
     };
     for pair in properties.split(',').filter(|p| !p.trim().is_empty()) {
         let (k, v) = pair.split_once('=')?;
-        descriptor
-            .properties
-            .insert(k.trim().to_owned(), v.trim().to_owned());
+        descriptor.properties.insert(k.trim().into(), v.trim().into());
     }
     registry.resolve(&descriptor).ok()
 }
@@ -328,6 +326,79 @@ impl StructureTemplate {
             palettes,
             entities,
         }
+    }
+    /// horizon-nspire: the template as `nspire_unpack` reads it: the
+    /// palettes' blocks already sorted and classed (positions, state ids,
+    /// block entity NBT), the entities. The calculator loads templates this
+    /// way: no gzip, no NBT tree (a large template's tree took megabytes).
+    pub fn nspire_pack(&self, w: &mut horizon_core::pack::Writer) {
+        let nbt = |w: &mut horizon_core::pack::Writer, c: &Compound| {
+            let bytes = crate::nbt::write_network(&Tag::Compound(c.clone()), crate::nbt::Limits::templates()).unwrap_or_default();
+            w.raw(&bytes);
+        };
+        w.tag("HZTPL1");
+        for v in self.size {
+            w.i32(v);
+        }
+        w.len(self.palettes.len());
+        for p in &self.palettes {
+            w.len(p.blocks.len());
+            for b in &p.blocks {
+                for v in b.pos {
+                    w.u16(v as i16 as u16);
+                }
+                w.u32(b.state.0);
+                w.bool(b.nbt.is_some());
+                if let Some(c) = &b.nbt {
+                    nbt(w, c);
+                }
+            }
+        }
+        w.len(self.entities.len());
+        for e in &self.entities {
+            for v in e.pos {
+                w.f64(v);
+            }
+            for v in e.block_pos {
+                w.i32(v);
+            }
+            nbt(w, &e.nbt);
+        }
+    }
+    /// horizon-nspire: `nspire_pack`'s bytes read back.
+    pub fn nspire_unpack(bytes: &[u8]) -> Option<Self> {
+        let mut r = horizon_core::pack::Reader::new(bytes);
+        r.tag("HZTPL1").ok()?;
+        let nbt = |r: &mut horizon_core::pack::Reader<'_>| -> Option<Compound> {
+            let raw = r.raw().ok()?;
+            match crate::nbt::read_network(&raw, crate::nbt::Limits::templates()).ok()?.0 {
+                Tag::Compound(c) => Some(c),
+                _ => None,
+            }
+        };
+        let size = [r.i32().ok()?, r.i32().ok()?, r.i32().ok()?];
+        let n = r.len().ok()?;
+        let mut palettes = Vec::with_capacity(n);
+        for _ in 0..n {
+            let count = r.len().ok()?;
+            let mut blocks = Vec::with_capacity(count);
+            for _ in 0..count {
+                let pos = [r.u16().ok()? as i16 as i32, r.u16().ok()? as i16 as i32, r.u16().ok()? as i16 as i32];
+                let state = BlockStateId(r.u32().ok()?);
+                let has = r.bool().ok()?;
+                let nbt = if has { Some(nbt(&mut r)?) } else { None };
+                blocks.push(BlockInfo { pos, state, nbt });
+            }
+            palettes.push(Palette { blocks, jigsaws: OnceLock::new() });
+        }
+        let n = r.len().ok()?;
+        let mut entities = Vec::with_capacity(n);
+        for _ in 0..n {
+            let pos = [r.f64().ok()?, r.f64().ok()?, r.f64().ok()?];
+            let block_pos = [r.i32().ok()?, r.i32().ok()?, r.i32().ok()?];
+            entities.push(EntityInfo { pos, block_pos, nbt: nbt(&mut r)? });
+        }
+        Some(Self { location: "".into(), size, palettes, entities })
     }
     /// StructureTemplate.transform(Vec3, ...): entity positions.
     pub fn transform_vec(

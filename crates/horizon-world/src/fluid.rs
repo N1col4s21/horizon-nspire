@@ -61,6 +61,18 @@ pub struct FluidState {
     falling: bool,
 }
 impl FluidState {
+    /// horizon-nspire: a byte each for the PC-built pack.
+    pub fn nspire_pack(&self, w: &mut horizon_core::pack::Writer) {
+        w.u8(FluidKind::ALL.iter().position(|k| *k == self.kind).unwrap_or(0) as u8);
+        w.u8(self.amount);
+        w.bool(self.falling);
+    }
+    pub fn nspire_unpack(r: &mut horizon_core::pack::Reader) -> horizon_core::pack::Result<Self> {
+        let kind = *FluidKind::ALL
+            .get(r.u8()? as usize)
+            .ok_or_else(|| horizon_core::pack::PackError("fluid kind".into()))?;
+        Ok(Self { kind, amount: r.u8()?, falling: r.bool()? })
+    }
     /// Native fluid states require an object; properties decode leniently.
     pub fn from_json(json: &str) -> io::Result<Self> {
         let value: serde_json::Value =
@@ -229,7 +241,7 @@ impl FluidState {
         ) {
             return Ok(Self::WATER);
         }
-        match state.properties.get("waterlogged").map(String::as_str) {
+        match state.properties.get("waterlogged").map(|v| v.as_str()) {
             Some("true") => {
                 // The pinned copper-grate blocks use falling source water.
                 let falling = matches!(
@@ -289,7 +301,7 @@ impl FluidBlockBindings {
             let mut state = registry.state(default).unwrap().clone();
             let mut result = [default; 16];
             for (level, id) in result.iter_mut().enumerate() {
-                state.properties.insert("level".into(), level.to_string());
+                state.properties.insert("level".into(), level.to_string().into());
                 *id = registry
                     .id(&state)
                     .ok_or_else(|| invalid("missing liquid block level"))?;

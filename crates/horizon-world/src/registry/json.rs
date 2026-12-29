@@ -29,7 +29,7 @@ impl<'a> BlockStateJsonCodec<'a> {
         }
         let mut counts = BTreeMap::new();
         for state in &registry.states {
-            *counts.entry(state.name.clone()).or_insert(0) += 1;
+            *counts.entry(state.name.to_string()).or_insert(0) += 1;
         }
         Ok(Self {
             registry,
@@ -77,9 +77,9 @@ impl<'a> BlockStateJsonCodec<'a> {
                 } else {
                     value.to_owned()
                 };
-                let previous = state.properties.insert(key.clone(), candidate).unwrap();
+                let previous = state.properties.insert(key.clone().into(), candidate.into()).unwrap();
                 if self.registry.id(&state).is_none() {
-                    state.properties.insert(key.clone(), previous);
+                    state.properties.insert(key.clone().into(), previous);
                 }
             }
         }
@@ -93,8 +93,8 @@ impl<'a> BlockStateJsonCodec<'a> {
             .state(id)
             .ok_or_else(|| invalid("unknown block state ID"))?;
         let value = if !full && self.registry.default_state(&state.name) == Some(id) {
-            Value::String(state.name.clone())
-        } else if self.counts[&state.name] == 1 {
+            Value::String(state.name.to_string())
+        } else if self.counts[state.name.as_str()] == 1 {
             serde_json::json!({"id":state.name})
         } else {
             serde_json::json!({"id":state.name,"properties":state.properties})

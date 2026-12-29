@@ -23,6 +23,7 @@ use std::{
 #[path = "data/cache.rs"]
 mod cache;
 pub(super) use cache::set_dir as set_cache_dir;
+pub(super) use cache::{nspire_pack, nspire_unpack, nspire_unpack_from};
 
 /// Per-state flags read from vanilla accessors over an empty level.
 pub mod state_flags {
@@ -1110,7 +1111,7 @@ fn build_with_gameplay<G: GameplayStateSource>(
         named,
         tags,
         all_tags,
-        facts,
+        facts: facts.into(),
         shapes,
         shape_info,
         fluid_tags,

@@ -227,8 +227,8 @@ fn read_bundle(
     name: &str,
 ) -> Result<Bundle, GeneratorError> {
     let path = dir.join(format!("{name}.json"));
-    let text =
-        fs::read_to_string(&path).map_err(|e| resource(format!("{}: {e}", path.display())))?;
+    let text = horizon_core::nspire_fs::read_to_string(&path)
+        .map_err(|e| resource(format!("{}: {e}", path.display())))?;
     Ok(overrides.apply(name, serde_json::from_str(&text)?))
 }
 fn read_optional_bundle(
@@ -236,7 +236,7 @@ fn read_optional_bundle(
     overrides: &WorldgenOverrides,
     name: &str,
 ) -> Result<Option<Bundle>, GeneratorError> {
-    if dir.join(format!("{name}.json")).exists() {
+    if horizon_core::nspire_fs::exists(&dir.join(format!("{name}.json"))) {
         read_bundle(dir, overrides, name).map(Some)
     } else {
         Ok(None)
@@ -286,6 +286,12 @@ fn build_tags(
 }
 /// Convert a data-generator `biome_parameters` report into the quantized
 /// preset table format, using vanilla's float `quantizeCoord`.
+/// horizon-nspire: the `presets.json` entry `load` would make from a
+/// `biome_parameters/<name>.json` report, for packing data ahead of time
+/// (parsing the reports peaks at ~30 MiB).
+pub fn quantize_report_for_pack(json: &str) -> Result<String, GeneratorError> {
+    quantize_parameter_report(json)
+}
 fn quantize_parameter_report(json: &str) -> Result<String, GeneratorError> {
     let report: Value = serde_json::from_str(json)?;
     let float = |v: &Value| -> Result<i64, GeneratorError> {
@@ -333,6 +339,11 @@ fn quantize_parameter_report(json: &str) -> Result<String, GeneratorError> {
 fn loading<T: Send + 'static>(
     load: impl FnOnce() -> T + Send + 'static,
 ) -> io::Result<std::thread::JoinHandle<T>> {
+    // horizon-nspire: one at a time when profiling memory (as on the calculator)
+    if std::env::var_os("NSPIRE_SERIAL").is_some() {
+        let value = load();
+        return std::thread::Builder::new().spawn(move || value);
+    }
     std::thread::Builder::new()
         .name("Worldgen loader".into())
         .spawn(load)
@@ -364,9 +375,41 @@ impl GeneratorData {
         registry: &'static BlockRegistry,
         ov: &WorldgenOverrides,
     ) -> Result<Arc<Self>, GeneratorError> {
+        Self::load_inner(dir, registry, ov, false, true)
+    }
+    /// horizon-nspire: only what terrain needs (biomes, noise, surface,
+    /// carvers). Block behaviour, structure templates, level behaviours,
+    /// features and structure bundles stay unloaded: ~11 MiB and a 576 MiB
+    /// load peak that a 24 MiB calculator can't afford. Generators made from
+    /// this data must not place structures or decorate.
+    pub fn load_terrain(dir: &Path, registry: &'static BlockRegistry) -> Result<Arc<Self>, GeneratorError> {
+        Self::load_inner(dir, registry, &WorldgenOverrides::default(), true, false)
+    }
+    /// horizon-nspire: decode `dir`'s block behaviour tables (`blocks/`) into
+    /// `blocks/nspire-behaviour.pack` under `out`'s directory.
+    pub fn nspire_pack_block_behaviour(
+        dir: &Path,
+        registry: &'static BlockRegistry,
+        out: &Path,
+    ) -> Result<usize, GeneratorError> {
+        super::generator_blocks::nspire_pack(&dir.join("blocks"), registry, out)
+    }
+    /// horizon-nspire: `load_terrain` plus what placed features need (the
+    /// feature bundles and the block behaviour), so the generator decorates:
+    /// trees, flowers, ores. Still no structures or level behaviours.
+    pub fn load_decoration(dir: &Path, registry: &'static BlockRegistry) -> Result<Arc<Self>, GeneratorError> {
+        Self::load_inner(dir, registry, &WorldgenOverrides::default(), true, true)
+    }
+    fn load_inner(
+        dir: &Path,
+        registry: &'static BlockRegistry,
+        ov: &WorldgenOverrides,
+        terrain_only: bool,
+        decoration: bool,
+    ) -> Result<Arc<Self>, GeneratorError> {
         let mut warnings = Vec::new();
         let flags: Vec<(bool, bool)> =
-            serde_json::from_str(&fs::read_to_string(dir.join("block_flags.json"))?)?;
+            serde_json::from_str(&horizon_core::nspire_fs::read_to_string(&dir.join("block_flags.json"))?)?;
         if flags.len() != registry.len() {
             return Err(resource("block_flags.json does not match the registry"));
         }
@@ -377,6 +420,7 @@ impl GeneratorData {
             &mut warnings,
             |id| registry.default_state(id).is_some(),
         )?;
+        crate::nspire::trace("load: block tags");
         let fluid_tags = match read_optional_bundle(dir, ov, "fluid_tags")? {
             Some(raw) => build_tags(&raw, ov, "fluid_tags", &mut warnings, |id| {
                 matches!(
@@ -394,11 +438,17 @@ impl GeneratorData {
         // and the block behaviours) need only the tags: they run on threads of
         // their own while this one reads the rest. A new world's first chunks
         // wait for all of it, with the chunk workers idle.
-        let blocks = loading({
-            let (dir, tags, fluids) = (dir.join("blocks"), block_tags.clone(), fluid_tags.clone());
-            move || super::generator_blocks::BlockBehavior::load(&dir, registry, &tags, &fluids)
-        })?;
-        let structures = loading({
+        crate::nspire::trace("load: fluid tags");
+        let blocks = if !decoration {
+            None
+        } else {
+            Some(loading({
+                let (dir, tags, fluids) = (dir.join("blocks"), block_tags.clone(), fluid_tags.clone());
+                move || super::generator_blocks::BlockBehavior::load(&dir, registry, &tags, &fluids)
+            })?)
+        };
+        crate::nspire::trace("load: block behaviour (blocks/)");
+        let structures = (!terrain_only).then(|| loading({
             let (dir, tags, ov) = (dir.to_owned(), block_tags.clone(), ov.clone());
             move || -> Result<_, GeneratorError> {
                 let Ok(json) = fs::read_to_string(dir.join("blocks/structure-blocks.json")) else {
@@ -412,15 +462,17 @@ impl GeneratorData {
                     &tags,
                 ))))
             }
-        })?;
-        let behaviours = loading({
+        })).transpose()?;
+        crate::nspire::trace("load: structure templates (structure/)");
+        let behaviours = (!terrain_only).then(|| loading({
             let root = dir.parent().map(Path::to_owned);
             move || {
                 root.filter(|root| root.join("block-behaviours.json").exists())
                     .and_then(|root| crate::level::Behaviours::load(registry, &root).ok())
                     .map(Arc::new)
             }
-        })?;
+        })).transpose()?;
+        crate::nspire::trace("load: level behaviours");
         let tag_set = |name: &str| -> Result<BTreeSet<&str>, GeneratorError> {
             Ok(block_tags
                 .get(name)
@@ -442,7 +494,7 @@ impl GeneratorData {
                             .bytes()
                             .all(|b| b.is_ascii_digit());
                     *values
-                        .entry((state.name.clone(), key.clone()))
+                        .entry((state.name.to_string(), key.to_string()))
                         .or_insert(true) &= integer;
                 }
                 GenBlockState {
@@ -458,6 +510,7 @@ impl GeneratorData {
             .into_iter()
             .filter_map(|(key, integer)| integer.then_some(key))
             .collect();
+        crate::nspire::trace("load: state table");
         let biomes = read_bundle(dir, ov, "biomes")?;
         let biome_tags = build_tags(
             &read_bundle(dir, ov, "biome_tags")?,
@@ -472,6 +525,7 @@ impl GeneratorData {
             &biome_set,
             &biome_tags,
         )?;
+        crate::nspire::trace("load: biomes + conditions");
         let mut presets = read_optional_bundle(dir, ov, "presets")?.unwrap_or_default();
         let reports = dir.join("biome_parameters");
         if reports.is_dir() {
@@ -489,6 +543,7 @@ impl GeneratorData {
                     .or_insert(quantize_parameter_report(&fs::read_to_string(&path)?)?);
             }
         }
+        crate::nspire::trace("load: biome parameter presets");
         let source_catalog =
             BiomeSourceCatalog::new(&biome_set, &biome_tags, &presets.keys().cloned().collect())?;
         let carvers = CarverCatalog::from_json(&read_bundle(dir, ov, "carvers")?)?;
@@ -505,6 +560,7 @@ impl GeneratorData {
             biome_carvers.push(carvers.decode_set(&value["carvers"].to_string())?);
             biome_json.push(json.clone());
         }
+        crate::nspire::trace("load: carvers + biome loop");
         let carving_blocks = CarvingBlocks::from_registry(
             registry,
             &tag_set("minecraft:uncarvable")?
@@ -513,35 +569,47 @@ impl GeneratorData {
                 .collect(),
         )
         .map_err(|e| resource(format!("carving blocks: {e}")))?;
-        let feature_resources = match (
-            read_optional_bundle(dir, ov, "features")?,
-            read_optional_bundle(dir, ov, "placed_features")?,
-        ) {
-            (Some(features), Some(placed)) => Some(FeatureResources {
-                features,
-                placed,
-                feature_tags: read_optional_bundle(dir, ov, "feature_tags")?.unwrap_or_default(),
-                blocks: joined(blocks)?,
-                fluid_tags,
-                state_providers: read_optional_bundle(dir, ov, "state_providers")?
-                    .unwrap_or_default(),
-            }),
-            _ => None,
+        let feature_resources = match blocks {
+            None => None,
+            Some(blocks) => match (
+                read_optional_bundle(dir, ov, "features")?,
+                read_optional_bundle(dir, ov, "placed_features")?,
+            ) {
+                (Some(features), Some(placed)) => Some(FeatureResources {
+                    features,
+                    placed,
+                    feature_tags: read_optional_bundle(dir, ov, "feature_tags")?.unwrap_or_default(),
+                    blocks: joined(blocks)?,
+                    fluid_tags,
+                    state_providers: read_optional_bundle(dir, ov, "state_providers")?
+                        .unwrap_or_default(),
+                }),
+                _ => None,
+            },
         };
-        let structures = joined(structures)?;
-        let structure_resources = match (
-            read_optional_bundle(dir, ov, "structures")?,
-            read_optional_bundle(dir, ov, "structure_sets")?,
-            read_optional_bundle(dir, ov, "template_pools")?,
-        ) {
-            (Some(structures), Some(sets), Some(pools)) => Some(StructureBundles {
-                structures,
-                sets,
-                pools,
-            }),
-            _ => None,
+        crate::nspire::trace("load: features");
+        let structures = match structures {
+            Some(handle) => joined(handle)?,
+            None => None,
         };
-        let behaviours = joined(behaviours);
+        let structure_resources = if terrain_only {
+            None
+        } else {
+            match (
+                read_optional_bundle(dir, ov, "structures")?,
+                read_optional_bundle(dir, ov, "structure_sets")?,
+                read_optional_bundle(dir, ov, "template_pools")?,
+            ) {
+                (Some(structures), Some(sets), Some(pools)) => Some(StructureBundles {
+                    structures,
+                    sets,
+                    pools,
+                }),
+                _ => None,
+            }
+        };
+        crate::nspire::trace("load: structure bundles");
+        let behaviours = behaviours.and_then(joined);
         Ok(Arc::new(Self {
             behaviours,
             structure_resources,
@@ -808,6 +876,135 @@ pub struct ProtoChunk {
     /// absolute `Pos`.
     pub entities: Vec<crate::nbt::Compound>,
 }
+/// horizon-nspire: a TERRAIN-stage chunk saved and read back: its blocks, quart
+/// biomes and heightmaps, exactly. The calculator generates the terrain with a
+/// terrain-only generator first and decorates afterwards with another (the two
+/// don't fit in its memory together).
+impl ProtoChunk {
+    pub fn nspire_save(&self, w: &mut impl std::io::Write) -> std::io::Result<()> {
+        let pos = self.position();
+        let (min_y, height) = (self.terrain.min_y(), self.terrain.height());
+        for v in [pos.x, pos.z, min_y, height] {
+            w.write_all(&v.to_le_bytes())?;
+        }
+        let mut buf = Box::new([0u32; 4096]);
+        let mut row = vec![0u8; 8192];
+        for s in 0..height / 16 {
+            self.terrain.section_states(min_y + s * 16, &mut buf);
+            for (i, id) in buf.iter().enumerate() {
+                row[i * 2..i * 2 + 2].copy_from_slice(&(*id as u16).to_le_bytes());
+            }
+            w.write_all(&row)?;
+        }
+        let bottom = min_y >> 2;
+        for qy in bottom..bottom + height / 4 {
+            for qz in 0..4 {
+                for qx in 0..4 {
+                    let id = self.biomes.noise_biome([qx, qy, qz]).0 as u16;
+                    w.write_all(&id.to_le_bytes())?;
+                }
+            }
+        }
+        for kind in HeightmapType::ALL {
+            match self.terrain.heightmap(kind) {
+                Some(map) => {
+                    let words = map.raw_data();
+                    w.write_all(&(words.len() as u16).to_le_bytes())?;
+                    for word in words {
+                        w.write_all(&word.to_le_bytes())?;
+                    }
+                }
+                None => w.write_all(&u16::MAX.to_le_bytes())?,
+            }
+        }
+        w.write_all(&[self.terrain.generation_stage() as u8])?;
+        Ok(())
+    }
+    /// A chunk `nspire_save` wrote, with `data` (a generator's of the same seed and bundle).
+    pub fn nspire_load(data: &Arc<GeneratorData>, r: &mut impl std::io::Read) -> Result<Self, GeneratorError> {
+        let mut b4 = [0u8; 4];
+        let mut int = |r: &mut dyn std::io::Read| -> std::io::Result<i32> {
+            r.read_exact(&mut b4)?;
+            Ok(i32::from_le_bytes(b4))
+        };
+        let (x, z, min_y, height) = (int(r)?, int(r)?, int(r)?, int(r)?);
+        let pos = ChunkPos::new(x, z);
+        let err = |e: &dyn std::fmt::Display| resource(format!("saved chunk: {e}"));
+        let mut terrain = super::terrain::TerrainChunk::new(pos, min_y, height, data.registry(), data.block_states().clone())
+            .map_err(|e| err(&e))?;
+        let air = data.registry().default_state("minecraft:air").ok_or_else(|| resource("no air"))?;
+        let mut row = vec![0u8; 8192];
+        for s in 0..height / 16 {
+            r.read_exact(&mut row)?;
+            for i in 0..4096 {
+                let id = u16::from_le_bytes([row[i * 2], row[i * 2 + 1]]) as u32;
+                if id != air.0 {
+                    let (bx, by, bz) = ((i & 15) as i32, (i >> 8) as i32, ((i >> 4) & 15) as i32);
+                    terrain.set_block_raw(bx, min_y + s * 16 + by, bz, BlockStateId(id)).map_err(|e| err(&e))?;
+                }
+            }
+        }
+        let mut biomes = BiomeChunk::new(pos, min_y, height, BiomeId(0)).map_err(|e| err(&e))?;
+        let bottom = min_y >> 2;
+        let mut b2 = [0u8; 2];
+        for qy in bottom..bottom + height / 4 {
+            for qz in 0..4 {
+                for qx in 0..4 {
+                    r.read_exact(&mut b2)?;
+                    biomes.nspire_set([qx, qy, qz], BiomeId(u16::from_le_bytes(b2) as u32));
+                }
+            }
+        }
+        // u16::MAX: the chunk had no such map; 0xFFFE: it had one, to be made
+        // again from the blocks (a store that keeps blocks only)
+        let mut recompute = Vec::new();
+        for kind in HeightmapType::ALL {
+            r.read_exact(&mut b2)?;
+            let n = u16::from_le_bytes(b2);
+            if n == u16::MAX {
+                continue;
+            }
+            if n == 0xFFFE {
+                recompute.push(kind);
+                continue;
+            }
+            let mut words = Vec::with_capacity(n as usize);
+            let mut b8 = [0u8; 8];
+            for _ in 0..n {
+                r.read_exact(&mut b8)?;
+                words.push(u64::from_le_bytes(b8));
+            }
+            terrain.nspire_set_heightmap(kind, &words).map_err(|e| err(&e))?;
+        }
+        let mut stage = [0u8];
+        r.read_exact(&mut stage)?;
+        // TERRAIN, or FEATURES once decorated (`decorate` set it so)
+        let decorated = stage[0] == PreLightChunkStage::Features as u8;
+        if !decorated && stage[0] != PreLightChunkStage::Terrain as u8 {
+            return Err(resource("saved chunk is neither at the terrain nor the features stage"));
+        }
+        let stage = if decorated { PreLightChunkStage::Features } else { PreLightChunkStage::Terrain };
+        terrain.set_generation_stage(stage);
+        // the stage's heightmaps a record did not carry (one converted from a
+        // world file that kept blocks only): made from the blocks
+        let mut missing: Vec<HeightmapType> = stage.heightmaps().iter().copied().filter(|&k| terrain.heightmap(k).is_none() && !recompute.contains(&k)).collect();
+        missing.extend(recompute);
+        if !missing.is_empty() {
+            terrain.prime_heightmaps(&missing).map_err(|e| err(&e))?;
+        }
+        Ok(ProtoChunk {
+            terrain,
+            biomes,
+            data: data.clone(),
+            decorated,
+            block_entities: Vec::new(),
+            structure_starts: Vec::new(),
+            own_starts: Starts::default(),
+            entities: Vec::new(),
+        })
+    }
+}
+
 impl ProtoChunk {
     pub fn position(&self) -> ChunkPos {
         self.terrain.position()
@@ -940,6 +1137,19 @@ pub struct FlatSettings {
     pub structure_overrides: Option<Vec<String>>,
 }
 const CACHE_LIMIT: usize = 16384;
+/// horizon-nspire: the biome and carver caches' size on a small machine (0:
+/// `CACHE_LIMIT`). Full, they keep only the chunks around the one being
+/// made (its reach): unbounded they took ~18 KB a chunk made, without end.
+pub static NSPIRE_CACHE_LIMIT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+fn nspire_limit(default: usize) -> Option<usize> {
+    match NSPIRE_CACHE_LIMIT.load(std::sync::atomic::Ordering::Relaxed) {
+        0 => {
+            let _ = default;
+            None
+        }
+        n => Some(n),
+    }
+}
 /// Coordinates only equal missing neighbour keys. Weak entries retain no
 /// computed values across eviction or explicit invalidation. Only one work
 /// lock may be held at a time; finish shared prerequisites before acquiring it.
@@ -983,7 +1193,7 @@ fn state(registry: &BlockRegistry, raw: &Value) -> Result<BlockStateId, Generato
     match properties {
         Some(properties) if !properties.is_empty() => {
             let descriptor = crate::chunk::BlockState {
-                name: super::tags::identifier(name)?,
+                name: super::tags::identifier(name)?.into(),
                 properties: properties
                     .iter()
                     .map(|(k, v)| (k.clone(), v.as_str().unwrap_or_default().to_owned()))
@@ -1041,11 +1251,14 @@ where
         let root = random.fork_positional();
         let codec = crate::registry::BlockStateJsonCodec::new(registry, data.integers.clone())
             .map_err(|e| resource(e.to_string()))?;
+        crate::nspire::trace("seed: settings + codec");
         let mut densities = DensityRegistry::from_json(&data.noises, &data.densities)?;
+        crate::nspire::trace("seed: density registry");
         let router =
             NoiseRouter::from_json(&settings_json["noise_router"].to_string(), &mut densities)?;
         // NoiseGeneratorSettings.debugFunctions: a registered density or an
         // inline one, each with its label.
+        crate::nspire::trace("seed: noise router");
         let debug_functions = settings_json
             .get("debug_functions")
             .and_then(Value::as_array)
@@ -1077,7 +1290,9 @@ where
             seed,
             settings.legacy,
         )?;
+        crate::nspire::trace("seed: material rule library");
         let router = library.compile_router(router)?;
+        crate::nspire::trace("seed: compiled router");
         let debug_density = debug_functions
             .into_iter()
             .map(|(label, id)| Ok((label, library.function_sampler(id)?)))
@@ -1112,12 +1327,14 @@ where
                 .collect::<Result<_, GeneratorError>>()?,
             _ => Vec::new(),
         };
+        crate::nspire::trace("seed: rules + spawn target");
         let source_json = generator["biome_source"].to_string();
         let source = data
             .source_catalog
             .decode(&source_json)?
             .resolve(&data.presets)
             .map_err(|e| resource(format!("biome source: {e}")))?;
+        crate::nspire::trace("seed: biome source");
         let climate = router.climate_sampler();
         let mut noises = BTreeMap::new();
         for (name, json) in &data.noises {
@@ -1134,6 +1351,7 @@ where
                 .cloned()
                 .ok_or_else(|| resource(format!("missing noise {name}")))
         };
+        crate::nspire::trace("seed: climate + noises");
         let surface = MaterialSurface::new(
             root.clone(),
             ClayBandBlocks::from_registry(registry).ok_or_else(|| resource("clay bands"))?,
@@ -1164,12 +1382,14 @@ where
             },
             settings.sea_level,
         );
+        crate::nspire::trace("seed: surface + extensions");
         let picker = GlobalFluidPicker::new(
             settings.sea_level,
             settings.default_fluid,
             default("minecraft:lava")?,
             default("minecraft:air")?,
         );
+        crate::nspire::trace("seed: fluid picker");
         let mut pipeline = Self {
             zoom: BiomeZoom::new(obfuscate_seed(seed)),
             data,
@@ -1330,7 +1550,11 @@ where
             .map_err(stage("biomes"))?;
         let chunk = Arc::new(chunk);
         let mut cache = self.biome_cache.lock().unwrap();
-        if cache.len() >= CACHE_LIMIT {
+        if let Some(limit) = nspire_limit(CACHE_LIMIT) {
+            if cache.len() >= limit {
+                cache.retain(|k, _| (k.0 - pos.x).abs() <= 2 && (k.1 - pos.z).abs() <= 2);
+            }
+        } else if cache.len() >= CACHE_LIMIT {
             cache.clear();
         }
         cache.insert((pos.x, pos.z), chunk.clone());
@@ -1341,7 +1565,7 @@ where
         if let Some(id) = worker.carver_biomes.get(&key) {
             return Ok(*id);
         }
-        if worker.carver_biomes.len() >= 4096 {
+        if worker.carver_biomes.len() >= nspire_limit(4096).map_or(4096, |l| l * 8) {
             worker.carver_biomes.clear();
         }
         if let Some(id) = self.carver_cache.lock().unwrap().get(&key) {
@@ -1362,7 +1586,11 @@ where
             .map_err(|e| e.to_string())?;
         let id = self.data.biome_id(name).ok_or_else(|| name.to_owned())?;
         let mut cache = self.carver_cache.lock().unwrap();
-        if cache.len() >= CACHE_LIMIT * 4 {
+        if let Some(limit) = nspire_limit(CACHE_LIMIT) {
+            if cache.len() >= limit * 8 {
+                cache.retain(|k, _| (k.0 - origin.x).abs() <= 8 && (k.1 - origin.z).abs() <= 8);
+            }
+        } else if cache.len() >= CACHE_LIMIT * 4 {
             cache.clear();
         }
         cache.insert(key, id);

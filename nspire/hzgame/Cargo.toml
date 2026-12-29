@@ -1,0 +1,28 @@
+[package]
+name = "hzgame"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+crate-type = ["staticlib", "rlib"]
+
+[[bin]]
+name = "hzgame-pc"
+path = "src/bin/hzgame-pc.rs"
+
+[dependencies]
+horizon-core = { path = "../../crates/horizon-core" }
+horizon-world = { path = "../../crates/horizon-world" }
+
+[target.'cfg(target_os = "horizon")'.dependencies]
+ndless-rt = { path = "../rt/ndless-rt" }
+
+[patch.crates-io]
+libc = { path = "../vendor/libc" }
+
+[profile.release]
+panic = "abort"
+opt-level = 2
+lto = "thin"
+codegen-units = 16
+debug = false

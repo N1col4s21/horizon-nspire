@@ -305,6 +305,111 @@ impl Enchantments {
             lang,
         }
     }
+    /// horizon-nspire: `load_with` from one document the PC writes
+    /// (`hzport-pc --enchant-data`): {"tags": enchantment tags as files list
+    /// them, "entity_tags", "damage_tags", "enchantments": id -> file,
+    /// "lang": the keys `load_with` keeps, "items": id -> default components
+    /// (only those with enchanting's)}. The calculator can't list folders.
+    pub fn nspire_from_json(v: &Value) -> Self {
+        let raw_tags: HashMap<String, Vec<String>> = v["tags"].as_object().map_or_else(HashMap::new, |o| o.iter().map(|(k, l)| (k.clone(), string_list(l))).collect());
+        let tags: HashMap<String, Vec<Arc<str>>> = raw_tags
+            .keys()
+            .map(|k| {
+                let mut v = Vec::new();
+                expand_ordered(k, &raw_tags, &mut v, 0);
+                (
+                    k.clone(),
+                    v.into_iter().map(|s| Arc::from(s.as_str())).collect(),
+                )
+            })
+            .collect();
+        let unordered = |raw: HashMap<String, Vec<String>>| -> HashMap<String, HashSet<String>> {
+            raw.keys()
+                .map(|k| {
+                    let mut v = Vec::new();
+                    expand_ordered(k, &raw, &mut v, 0);
+                    (k.clone(), v.into_iter().collect())
+                })
+                .collect()
+        };
+        let raw_of = |key: &str| -> HashMap<String, Vec<String>> {
+            v[key].as_object().map_or_else(HashMap::new, |o| o.iter().map(|(k, l)| (k.clone(), string_list(l))).collect())
+        };
+        let entity_tags = unordered(raw_of("entity_tags"));
+        let damage_tags = unordered(raw_of("damage_tags"));
+        // The registry lists entries sorted by id, like the data-pack loader.
+        let files: BTreeMap<String, Value> = v["enchantments"].as_object().map_or_else(BTreeMap::new, |o| o.iter().map(|(k, e)| (k.clone(), e.clone())).collect());
+        let lang: HashMap<String, String> = v["lang"].as_object().map_or_else(HashMap::new, |o| o.iter().filter_map(|(k, t)| Some((k.clone(), t.as_str()?.to_owned()))).collect());
+        let mut list = Vec::new();
+        for (id, v) in &files {
+            let exclusive = match &v["exclusive_set"] {
+                Value::String(s) if s.starts_with('#') => {
+                    tags.get(&s[1..]).cloned().unwrap_or_default()
+                }
+                other => string_list(other)
+                    .into_iter()
+                    .map(|s| Arc::from(s.as_str()))
+                    .collect(),
+            };
+            let key = v["description"]["translate"].as_str().unwrap_or("");
+            list.push(Enchantment {
+                id: Arc::from(id.as_str()),
+                description: lang
+                    .get(key)
+                    .cloned()
+                    .unwrap_or_else(|| id.trim_start_matches("minecraft:").replace('_', " ")),
+                description_key: key.to_owned(),
+                max_level: v["max_level"].as_u64().unwrap_or(1) as u32,
+                weight: v["weight"].as_u64().unwrap_or(1) as u32,
+                anvil_cost: v["anvil_cost"].as_u64().unwrap_or(0) as u32,
+                min_cost: Cost::parse(&v["min_cost"]),
+                max_cost: Cost::parse(&v["max_cost"]),
+                supported: string_list(&v["supported_items"]),
+                primary: v.get("primary_items").map(string_list),
+                exclusive: exclusive.into_iter().collect(),
+                slots: string_list(&v["slots"]),
+                effects: v["effects"].clone(),
+            });
+        }
+        let index = list
+            .iter()
+            .enumerate()
+            .map(|(i, e)| (e.id.clone(), i))
+            .collect();
+        let mut props = HashMap::new();
+        if let Some(raw) = v["items"].as_object().map(|o| o.iter().map(|(k, c)| (k.clone(), c.clone())).collect::<Vec<_>>()) {
+            for (id, c) in raw {
+                props.insert(
+                    Arc::from(id.as_str()),
+                    ItemProps {
+                        enchantable: c["minecraft:enchantable"]["value"].as_u64().unwrap_or(0)
+                            as u32,
+                        repairable: string_list(&c["minecraft:repairable"]["items"]),
+                        glint: c["minecraft:enchantment_glint_override"]
+                            .as_bool()
+                            .unwrap_or(false),
+                        rarity: c["minecraft:rarity"]
+                            .as_str()
+                            .unwrap_or("common")
+                            .to_owned(),
+                        trim_material: c["minecraft:provides_trim_material"]
+                            .as_str()
+                            .map(str::to_owned),
+                        brewing_fuel: c.get("minecraft:brewing_fuel").is_some(),
+                    },
+                );
+            }
+        }
+        Self {
+            list,
+            index,
+            tags,
+            entity_tags,
+            damage_tags,
+            props,
+            lang,
+        }
+    }
     pub fn get(&self, id: &str) -> Option<&Enchantment> {
         self.index.get(id).map(|&i| &self.list[i])
     }

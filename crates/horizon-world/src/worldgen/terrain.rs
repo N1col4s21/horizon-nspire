@@ -20,6 +20,15 @@ use std::{cell::RefCell, io};
 thread_local! {
     static SCRATCH_DENSITY: RefCell<Vec<f32>> = const { RefCell::new(Vec::new()) };
 }
+/// horizon-nspire: the density scratch given back after generating; the
+/// next chunk makes it again. Left alone while in use.
+pub fn nspire_release_scratch() {
+    SCRATCH_DENSITY.with(|s| {
+        if let Ok(mut s) = s.try_borrow_mut() {
+            *s = Vec::new();
+        }
+    });
+}
 
 /// Behavior and resolved tags for every state in the chunk's immutable registry.
 pub trait TerrainBlockStates {
@@ -447,6 +456,17 @@ impl<'r, B: TerrainBlockStates> TerrainChunk<'r, B> {
         &self.postprocessing
     }
 
+    /// horizon-nspire: a heightmap's words as `Heightmap::raw_data` gave them
+    /// (a saved chunk restored exactly).
+    pub fn nspire_set_heightmap(&mut self, kind: HeightmapType, words: &[u64]) -> Result<(), TerrainError> {
+        let mut map = match self.heightmaps[kind as usize].take() {
+            Some(map) => map,
+            None => Heightmap::new(kind, self.blocks.min_y, self.blocks.height)?,
+        };
+        let result = map.set_raw_data(&self.blocks, words);
+        self.heightmaps[kind as usize] = Some(map);
+        Ok(result?)
+    }
     pub fn ensure_heightmap(&mut self, kind: HeightmapType) -> &mut Heightmap {
         self.heightmaps[kind as usize].get_or_insert_with(|| {
             Heightmap::new(kind, self.blocks.min_y, self.blocks.height)

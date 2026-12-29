@@ -1,0 +1,19 @@
+# Benchmark: the "Mobs" save opened, the player standing still facing the mobs for a minute (fps2.sh over the end)
+key enter 200
+wait 2000
+key enter 200
+wait 120000
+key esc 200
+wait 800
+key 2 200
+wait 300
+key 2 200
+wait 300
+key 2 200
+wait 300
+key 2 200
+wait 300
+key 2 200
+wait 300
+key enter 200
+wait 10000

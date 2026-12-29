@@ -1,0 +1,12 @@
+# Cold boot of the kit, screenshots along the way.
+wait 10000
+shot /home/you/fb-kit/boot10.png
+wait 10000
+shot /home/you/fb-kit/boot20.png
+wait 10000
+shot /home/you/fb-kit/boot30.png
+wait 15000
+shot /home/you/fb-kit/boot45.png
+wait 15000
+shot /home/you/fb-kit/boot60.png
+save /home/you/fb-kit/boot60.snap

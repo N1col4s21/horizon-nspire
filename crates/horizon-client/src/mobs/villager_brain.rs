@@ -845,7 +845,7 @@ fn state_poi(w: &MobWorld, state: horizon_world::registry::BlockStateId) -> Opti
             .registry
             .state(state)
             .and_then(|s| s.properties.get("part"));
-        return (part.map(String::as_str) == Some("head")).then_some(Poi::Home);
+        return (part.map(|v| v.as_str()) == Some("head")).then_some(Poi::Home);
     }
     super::villager::job_site_profession(name).map(Poi::Job)
 }

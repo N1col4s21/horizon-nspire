@@ -1,0 +1,121 @@
+# The "Nether" save: just through a portal; the Nether made around the
+# player (exit portal built), then walked and turned for minutes: the heap
+shot /home/you/fb-kit/run/n0-title.png
+key enter 200
+wait 2000
+key enter 200
+wait 60000
+shot /home/you/fb-kit/run/n1-arrived.png
+key 6 600
+wait 500
+key 8 6000
+wait 3000
+key 6 1000
+wait 500
+key 8 6000
+wait 3000
+key 6 1400
+wait 500
+key 8 6000
+wait 3000
+key 6 600
+wait 500
+key 8 6000
+wait 3000
+key 6 1000
+wait 500
+key 8 6000
+wait 3000
+key 6 1400
+wait 500
+key 8 6000
+wait 3000
+shot /home/you/fb-kit/run/n2-walk.png
+key 6 600
+wait 500
+key 8 6000
+wait 3000
+key 6 1000
+wait 500
+key 8 6000
+wait 3000
+key 6 1400
+wait 500
+key 8 6000
+wait 3000
+key 6 600
+wait 500
+key 8 6000
+wait 3000
+key 6 1000
+wait 500
+key 8 6000
+wait 3000
+key 6 1400
+wait 500
+key 8 6000
+wait 3000
+shot /home/you/fb-kit/run/n3-walk.png
+key 6 600
+wait 500
+key 8 6000
+wait 3000
+key 6 1000
+wait 500
+key 8 6000
+wait 3000
+key 6 1400
+wait 500
+key 8 6000
+wait 3000
+key 6 600
+wait 500
+key 8 6000
+wait 3000
+key 6 1000
+wait 500
+key 8 6000
+wait 3000
+key 6 1400
+wait 500
+key 8 6000
+wait 3000
+shot /home/you/fb-kit/run/n4-walk.png
+key 6 600
+wait 500
+key 8 6000
+wait 3000
+key 6 1000
+wait 500
+key 8 6000
+wait 3000
+key 6 1400
+wait 500
+key 8 6000
+wait 3000
+key 6 600
+wait 500
+key 8 6000
+wait 3000
+key 6 1000
+wait 500
+key 8 6000
+wait 3000
+key 6 1400
+wait 500
+key 8 6000
+wait 3000
+shot /home/you/fb-kit/run/n5-walk.png
+wait 5000
+key esc 300
+wait 2000
+key 2 200
+wait 300
+key 2 200
+wait 300
+key 2 200
+wait 300
+key 2 200
+wait 300
+key enter 300
+wait 20000

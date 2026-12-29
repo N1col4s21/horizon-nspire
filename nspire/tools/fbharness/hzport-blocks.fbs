@@ -1,0 +1,55 @@
+# Breaking and placing: a creative world, look down, break, place, save, reopen (the edits stay).
+key enter 200
+wait 1500
+key enter 200
+wait 1500
+key 2 200
+key 2 200
+key 2 200
+key tab 200
+key enter 200
+key enter 200
+key 2 200
+key 2 200
+key 2 200
+key enter 200
+wait 85000
+shot /home/you/fb-kit/run/g0-world.png
+key 2 700
+wait 300
+shot /home/you/fb-kit/run/g1-aim.png
+key 7 200
+wait 400
+shot /home/you/fb-kit/run/g2-broken.png
+key 7 200
+wait 400
+key 3 200
+key 3 200
+key 3 200
+key 3 200
+key 9 200
+wait 400
+shot /home/you/fb-kit/run/g3-placed.png
+key esc 200
+wait 600
+key 2 200
+key 2 200
+key enter 200
+wait 5000
+key enter 200
+wait 1500
+key enter 200
+wait 45000
+shot /home/you/fb-kit/run/g4-reopened.png
+key esc 200
+wait 600
+key 2 200
+key 2 200
+key enter 200
+wait 5000
+key esc 200
+wait 800
+key 2 200
+key 2 200
+key enter 200
+wait 2000

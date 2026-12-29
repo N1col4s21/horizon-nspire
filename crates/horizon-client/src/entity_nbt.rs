@@ -301,7 +301,7 @@ pub fn state_to_nbt(registry: &BlockRegistry, state: BlockStateId) -> Tag {
 pub fn state_from_nbt(registry: &BlockRegistry, tag: &Tag) -> Option<BlockStateId> {
     let state = match tag.get("Name") {
         Some(Tag::String(name)) => BlockState {
-            name: name.to_string_lossy(),
+            name: name.to_string_lossy().into(),
             properties: match tag.get("Properties") {
                 Some(Tag::Compound(p)) => p
                     .iter()

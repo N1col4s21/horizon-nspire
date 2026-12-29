@@ -1105,7 +1105,7 @@ fn grown(w: &MobWorld, p: [i32; 3]) -> Option<horizon_world::registry::BlockStat
                 w.registry.default_state("minecraft:torchflower")
             } else {
                 let mut s = state.clone();
-                s.properties.insert("age".into(), (age + 1).to_string());
+                s.properties.insert("age".into(), (age + 1).to_string().into());
                 w.registry.id(&s)
             };
         }
@@ -1114,7 +1114,7 @@ fn grown(w: &MobWorld, p: [i32; 3]) -> Option<horizon_world::registry::BlockStat
         "minecraft:sweet_berry_bush" => ("age", 3),
         // CaveVinesBlock.performBonemeal: berries.
         "minecraft:cave_vines" | "minecraft:cave_vines_plant" => {
-            if state.properties.get("berries").map(String::as_str) == Some("true") {
+            if state.properties.get("berries").map(|v| v.as_str()) == Some("true") {
                 return None;
             }
             let mut s = state.clone();
@@ -1128,7 +1128,7 @@ fn grown(w: &MobWorld, p: [i32; 3]) -> Option<horizon_world::registry::BlockStat
         return None;
     }
     let mut s = state.clone();
-    s.properties.insert(key.into(), (age + 1).to_string());
+    s.properties.insert(key.into(), (age + 1).to_string().into());
     w.registry.id(&s)
 }
 

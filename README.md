@@ -1,160 +1,168 @@
-<p align="center">
-  <img src="docs/media/banner.webp" alt="The Horizon website: the game you know, rebuilt in Rust" width="100%">
-</p>
+# horizon-nspire – Minecraft Java Edition (Horizon) on the TI-Nspire CX II
+
+**horizon-nspire runs [Horizon](https://github.com/horizon-rust/horizon), a re-implementation of Minecraft Java
+Edition 26.3 in Rust, on a TI-Nspire CX II graphing calculator** (Ndless). It is not a look-alike: it is Horizon's own
+world generator, block and light engine, player physics, mobs, items, structures, menus and game rules, compiled for
+the calculator's 396 MHz ARM9 and drawn by a new software renderer. The calculator has no GPU, no FPU and about
+24 MB of RAM for the program and everything it loads.
 
 <p align="center">
-  <a href="https://github.com/horizon-rust/horizon/actions/workflows/ci.yml"><img src="https://github.com/horizon-rust/horizon/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
-  <img src="https://img.shields.io/badge/Minecraft-Java%2026.3-5D9C3F" alt="Minecraft Java 26.3">
-  <img src="https://img.shields.io/badge/Rust-stable-B7410E?logo=rust&logoColor=white" alt="Rust">
-  <img src="https://img.shields.io/badge/vanilla%20parity-100%25-F0795A" alt="Vanilla parity 100%">
-  <a href="#project-status"><img src="https://img.shields.io/badge/player--visible%20gaps-833%20open-F0795A" alt="Player-visible gaps open"></a>
-  <img src="https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows-2A2470" alt="Linux, macOS and Windows">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-3B2F7E" alt="MIT license"></a>
+  <img src="docs/nspire/screenshots/title.png" width="320" alt="Title screen">
+  <img src="docs/nspire/screenshots/gameplay-mobs.png" width="320" alt="A skeleton and a pig in a forest">
 </p>
+<p align="center">
+  <img src="docs/nspire/screenshots/village.png" width="320" alt="A plains village">
+  <img src="docs/nspire/screenshots/ender-dragon.png" width="320" alt="The ender dragon over the End's pillars">
+</p>
+
+> [!IMPORTANT]
+> **This project was written with AI.** The port, the renderer, the memory work, the fixes and these docs were
+> written by Anthropic's **Claude** (Claude Code), directed and tested by a human. It is an experiment in what an AI
+> agent can build. Expect rough edges. Horizon itself was written by its human authors, see [Credits](#credits).
+
+> [!NOTE]
+> **No Minecraft files are included.** The game needs a data file (`hzport_data.tns`) made from Minecraft 26.3's own
+> textures, models, language files and structures, which belong to Mojang and cannot be shared here. You make it
+> yourself from a copy of the game you own, see [BUILD-NSPIRE.md](BUILD-NSPIRE.md).
+> Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft.
+
+## Status
+
+Everything below runs in [Firebird](https://github.com/nspire-emus/firebird) (a TI-Nspire emulator) with the
+calculator build, at the calculator's own 320×240. Earlier builds were run on a real CX II; **this build has not been
+tested on a real calculator yet.** A real calculator is slower than Firebird (about 1.5× in our measurements).
+
+| Part | State |
+|---|---|
+| Endless worlds, Horizon's exact terrain generator | works (chunks made as you walk, saved per world) |
+| Structures (villages, mineshafts, trial chambers, ruined portals, temples, shipwrecks, …) | works: Horizon's real structure code, loot, spawners, villagers |
+| Mobs (90 types), breeding, taming, villager trading | works |
+| Survival + creative, crafting, furnaces, chests, enchanting, anvils | works |
+| The Nether (vanilla-exact terrain) and the End | works |
+| The ender dragon fight, exit portal, dragon egg, End poem + credits | works (new) |
+| Advancements, statistics, game rules, chat with vanilla commands | works |
+| Frame generation | works (new, off by default) |
+| Multiplayer over the USB cable (`hzbridge`) | **in development**: works with a simulated calculator, not yet on a real one |
+| Sound | removed on purpose: the calculator has no audio output |
 
 <p align="center">
-  <a href="https://playhorizon.dev"><b>Website</b></a> ·
-  <a href="#download"><b>Download</b></a> ·
-  <a href="https://playhorizon.dev/docs/"><b>Documentation</b></a> ·
-  <a href="https://github.com/horizon-rust/horizon/releases"><b>Release notes</b></a> ·
-  <a href="ROADMAP.md"><b>Roadmap</b></a> ·
-  <a href="#project-status"><b>Project status</b></a> ·
-  <a href="#contributing"><b>Contributing</b></a>
+  <img src="docs/nspire/screenshots/dragon-death.png" width="240" alt="The dragon dying">
+  <img src="docs/nspire/screenshots/exit-portal-egg.png" width="240" alt="Exit portal and dragon egg">
+  <img src="docs/nspire/screenshots/end-poem.png" width="240" alt="The End poem">
+</p>
+<p align="center">
+  <img src="docs/nspire/screenshots/trading.png" width="240" alt="Villager trading">
+  <img src="docs/nspire/screenshots/furnace.png" width="240" alt="Furnace">
+  <img src="docs/nspire/screenshots/statistics.png" width="240" alt="Statistics">
 </p>
 
-# Horizon
+## Frame generation
 
-Minecraft: Java Edition 26.3, rewritten in Rust. Same worlds, same rules, same terrain, checked against the Java game by more than 300 differential harnesses. Free, open source and unofficial.
+Optional (Video Settings → Frame Generation: **Off** / **Normal** / **Max**, Off by default). The world is drawn in
+slices while every frame you see is the last finished picture **moved to where your camera is right now**: each pixel
+is a point in the world (from its depth), turned and moved into the new view. Turning and walking therefore react on
+every frame, not only on every drawn one. Holes that open up are filled from what was behind, the sky stays sky, the
+hand, crosshair and HUD are always drawn fresh. Block faces are flat, so this is nearly exact for Minecraft.
 
-> Not an official Minecraft product, nor approved by or associated with Mojang or Microsoft. Horizon contains no Minecraft code, assets or data: you need your own copy of Java Edition 26.3.
+<p align="center">
+  <img src="docs/nspire/screenshots/framegen-compare.gif" width="720" alt="Off, Normal and Max side by side">
+</p>
 
-## Download
+Same walk in Firebird (FPS counter in the corner):
 
-Get **the Horizon launcher** from [playhorizon.dev](https://playhorizon.dev) or [the launcher releases](https://github.com/horizon-rust/horizon/releases?q=launcher-v&expanded=true) (Linux x86-64, macOS on Apple Silicon, macOS on Intel from the next Nightly, Windows x64). It installs and updates the game, prepares its files from your copy of Minecraft, and updates itself.
+| Mode | Time per shown frame | FPS counter | Different pictures per second while moving |
+|---|---|---|---|
+| Off | 60–77 ms | 18 | 15.2 |
+| Normal | 44–50 ms | 22 | 15.7 |
+| Max | ~36 ms | 26 | **18.7** |
 
-**You need** a Microsoft account that owns Java Edition ([why](docs/microsoft-account.md)) and a GPU with Vulkan or OpenGL 3.3 (Linux), Vulkan or DirectX 12 (Windows), or a Mac (Apple Silicon, or Intel from the next Nightly). An existing Minecraft install (official launcher, Prism, MultiMC...) is reused; without one, Play downloads 26.3 from Mojang for your account. Step by step: [Install and first launch](https://playhorizon.dev/docs/install).
+Mobs, items and particles move at the rate of the full pictures. Generated pictures are compared with really drawn
+ones on the PC: when turning they are 5–9 dB closer than repeating the old frame.
 
-<table>
-  <tr>
-    <td width="50%"><img src="docs/media/launcher-play.webp" alt="The launcher's Home page: the selected instance ready to play, the version picker, Join a friend and the instance's tabs"></td>
-    <td width="50%"><img src="docs/media/launcher-settings.webp" alt="The launcher's Settings page: Microsoft account, offline name, updates, appearance and accent colour"></td>
-  </tr>
-</table>
+## Multiplayer (in development)
 
-## What works today
+The calculator has no network, so a small program on the computer, **`hzbridge.exe`** (in `nspire/hzbridge`),
+plays on a Minecraft 26.3 server for it and passes the world over the USB cable:
 
-- **The game:** vanilla world generation, mobs, villagers, raids, redstone, every command, the HUD and the recipe book, on vanilla saves. Worlds from 1.8 to 26.2 are upgraded. [Status](#project-status).
-- **Extras:** new menus, graphics presets, distant terrain up to 1024 chunks, controllers, zoom, minimap and more, off by default where they change the vanilla look. [Settings](https://playhorizon.dev/docs/settings).
-- **Packs:** resource packs, and data packs with functions, predicates, item modifiers and world generation.
-- **Multiplayer:** invite friends with a code, Open to LAN, join servers (online mode included). [Multiplayer](https://playhorizon.dev/docs/multiplayer).
-- **Mods:** content mods (blocks, items, data) and native Rust mods, built by the launcher with nothing to install. Java mod jars do not run. [Mods](https://playhorizon.dev/docs/mods).
-
-In the Rust client, with vanilla assets and no mods or shaders:
-
-<table>
-  <tr>
-    <td colspan="2"><img src="docs/media/sunset.webp" alt="Sunset over a savanna river valley and a plains village"></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/media/survival.webp" alt="Survival at dusk: a zombie walks up, with the hotbar, health, hunger and experience"></td>
-    <td width="50%"><img src="docs/media/settings.webp" alt="Vanilla's Video Settings screen with Horizon's own buttons at the top: Horizon Graphics and Advanced Graphics"></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/media/village.webp" alt="A plains village among savanna hills, with farms, villagers and an iron golem"></td>
-    <td width="50%"><img src="docs/media/nether.webp" alt="A crimson forest in the Nether with a zombified piglin"></td>
-  </tr>
-</table>
-
-## Host a server
-
-The launcher's **Servers** page creates, starts, backs up and updates a server, and invites friends over Tailscale. On a VPS, `horizon-server` installs with one command and needs no Java. [Host a server](https://playhorizon.dev/docs/hosting) ([reference](docs/hosting.md)).
-
-## Modpacks
-
-The launcher imports Modrinth and CurseForge packs and plays the mods Horizon can carry over: today, content mods made of data and assets, not Java code. [Modpacks](https://playhorizon.dev/docs/modpacks).
-
-## Agent control
-
-AI agents and scripts can play Horizon. `horizon-ctl`, shipped with the game, reads its state as JSON and acts like a player; `horizon-ctl mcp` serves the same commands over MCP.
-
-```sh
-horizon-ctl launch --world Survival --seed 5 --wait   # finds the version the launcher installed
-horizon-ctl state                                       # position, health, food, target, screen...
-horizon-ctl find-block birch_log                        # the nearest logs
-horizon-ctl goto -0.5 65 -2.5 --near 2.5                # walks there along a path
-horizon-ctl break -1 65 -3                              # mines it; replies with the drops
-horizon-ctl open-inventory && horizon-ctl click-slot 0  # menus: slots, buttons by label, text fields
+```
+Minecraft 26.3 server  <-network->  hzbridge (computer)  <-USB cable->  Horizon on the calculator
 ```
 
-Commands block until done and reply with the result; `horizon-ctl help` lists them all. [Agent control](docs/native-client.md#agent-control-horizon-ctl-and-mcp).
+- The bridge joins the server with Horizon's own network code, decodes the chunks (blocks, biomes, the server's
+  light) and sends them compressed (~8 KB a chunk) to the calculator, with block changes, other players, mobs,
+  chat and health. Your moves, digging, placing and chat go back to the server.
+- On the calculator: title screen → **Multiplayer**. Other players are drawn with the player model, mobs with
+  their real models. Nothing is saved on the calculator: the world is the server's.
+- The calculator side uses its own polled USB driver (`nspire/rt/ndless_link.c`); every answer carries a checksum.
+- **Servers with `online-mode=false` only** for now (your own server, LAN). Normal online servers need a Microsoft
+  sign-in with an Azure app ID approved by Mojang, which this project doesn't have. It will never borrow another
+  launcher's ID.
+- Not done yet: inventory sync in survival, changing dimension.
+- Design and protocol: [nspire/multiplayer/PLAN.md](nspire/multiplayer/PLAN.md), formats in
+  `nspire/hzbridge/src/wire.rs`. `nspire/hzbridge/tools/fake_calc.py` is a simulated calculator for testing.
 
-## Build from source
+## Download and install
 
-Needs Rust 1.90+, Python 3.10+, JDK 25, and on Linux `libasound2-dev libudev-dev`. `horizon-prepare` builds the game's resources from **your own copy** of Java Edition 26.3 (checked against `research-lock.json`) and never downloads it:
+1. Install [Ndless](https://ndless.me) on your TI-Nspire CX II.
+2. Download `hzport.tns` from the [Releases](../../releases) page.
+3. Make `hzport_data.tns` from your own Minecraft 26.3 files ([BUILD-NSPIRE.md](BUILD-NSPIRE.md)).
+4. Put **both** files in one folder (e.g. `Horizon`) on the calculator. Always use a program and data file made
+   together: an old program with new data can crash.
+5. Open `hzport.tns`. The first start unpacks the data (a progress bar; it needs about twice the data's size free).
 
-1. **Client:** play 26.3 once in the official launcher. Horizon reads `~/.minecraft` (or `--minecraft-dir` / `HORIZON_MINECRAFT_DIR`).
-2. **Server jar:** the 26.3 server jar (`downloads.server.url` in `versions/26.3/26.3.json`), passed once with `--server-jar` or `HORIZON_SERVER_JAR`.
+Default keys:
 
-```sh
-git clone https://github.com/horizon-rust/horizon.git
-cd horizon
-cargo run --release -p horizon-prepare -- --prepare --server-jar ~/Downloads/server.jar   # needs JDK 25
-cargo run --release -p horizon-prepare -- sounds   # optional: sounds from your launcher install
-cargo run --release -p horizon-client
-```
+| Keys | Action |
+|---|---|
+| arrows or W A S D | walk |
+| 8 2 4 6 | look up / down / left / right (or slide on the touchpad) |
+| space | jump (fly up in creative) · shift: sneak · ctrl: sprint |
+| 7 / 9 | break / place (attack / use) |
+| 1 / 3 | hotbar left / right |
+| E | inventory · Q: drop · T or /: chat and commands |
+| esc | pause menu / back · enter: select · tab: next field |
 
-Prepared files land in the gitignored `.local/`: never commit or share them. Options, controls and architecture: [the native client guide](docs/native-client.md); all developer docs: [docs/README.md](docs/README.md).
+Options → Controls has Toggle Sneak, Toggle Sprint and Auto-Jump (all off by default).
 
-## Roadmap
+## Settings for speed
 
-What is in progress, what comes next and where to help: [ROADMAP.md](ROADMAP.md), or [playhorizon.dev/hub](https://playhorizon.dev/hub) with the work board and what shipped.
+All off or at the old behaviour by default: render resolution (160×120, 107×80, 80×60), render distance, smooth
+lighting, fog, mobs and their distance, animated textures, the hand, block textures 8×8, ambient effects, particles,
+menu image memory, frame generation. The program also borrows about 4 MB of unused OS memory ("RAM Boost") while
+it runs and gives it back on exit.
 
-## Contributing
+<p align="center">
+  <img src="docs/nspire/screenshots/video-settings.png" width="320" alt="Video settings">
+  <img src="docs/nspire/screenshots/create-world.png" width="320" alt="Create world">
+</p>
 
-Issues and pull requests are welcome: read [CONTRIBUTING.md](CONTRIBUTING.md) (vanilla first, small pull requests). Questions: [Discord](https://discord.gg/playhorizon). Before a pull request, run the self-check and paste its output:
+## Building
 
-```sh
-git config core.hooksPath .githooks
-python3 tools/pr_ready.py
-```
+See **[BUILD-NSPIRE.md](BUILD-NSPIRE.md)**: Ubuntu or WSL, Rust nightly with a custom `armv5te-ndless` target, the
+Ndless SDK, and the PC tool that turns Minecraft's files into the calculator's data packs.
 
-It runs rustfmt, clippy, the touched crates' tests, the Python tests, the public-tree check and the vanilla harnesses your change affects. Never commit game files, decompiled source or prepared resources.
+## How it works (short)
 
-## Project status
+- **Horizon's crates, made to fit**: the same code with its tables turned into "distinct rows + small index"
+  form, packed binary data instead of JSON/NBT (`nspire_pack`), interned block states, streaming loaders. All
+  35,723 block states are kept. The changes are in `crates/` and marked `nspire`.
+- **`horizon-render-core` / `horizon-motion-core`**: the GPU-free and game-logic halves of Horizon's client,
+  compiled in place from its own sources.
+- **Software renderer** (`nspire/hzport/src/raster.rs`): integer camera transform, near-plane clipping, half-space
+  triangles, 16-bit depth, affine texturing with cutout and blended water, Horizon's per-vertex light and tint, fog,
+  entity models, and the frame generation warp.
+- **Endless worlds on 24 MB**: chunks are generated and meshed as you walk and stored compactly; structures keep
+  only their saved pieces and rebuild what reaches a chunk.
+- **Rust std on Ndless** (`nspire/rt`, `nspire/targets`): a custom target reusing std's newlib layer, a patched
+  libc, pthreads run synchronously, a timer-based clock.
 
-**Player-visible gaps: 833 open** of the 833 the [port ledger](tools/port_ledger.py) found, reading every vanilla 26.3 method against Horizon's code: vanilla behaviour a player would notice that Horizon doesn't have yet. By area: Screens, HUD and client packets [197](https://github.com/horizon-rust/horizon/issues/3518); Entity and block rendering, models [129](https://github.com/horizon-rust/horizon/issues/3519); Animals [110](https://github.com/horizon-rust/horizon/issues/3512); Server and players on the server [106](https://github.com/horizon-rust/horizon/issues/3520); Blocks, redstone and fluids [86](https://github.com/horizon-rust/horizon/issues/3516); Entities, projectiles, vehicles and decorations [64](https://github.com/horizon-rust/horizon/issues/3514); Monsters and bosses [53](https://github.com/horizon-rust/horizon/issues/3513); Mob AI, villagers and raids [35](https://github.com/horizon-rust/horizon/issues/3521); World, world generation and saves [32](https://github.com/horizon-rust/horizon/issues/3517); Items, enchantments and inventories [21](https://github.com/horizon-rust/horizon/issues/3515). This number goes down as gaps close (`tools/parity_gaps.py`); the harness results below say that what is tested matches.
+## Credits
 
-The table is the project's own audit: every subsystem matches vanilla in every harness that compares it. 100% means 100% of what the harnesses compare, not that nothing else differs.
+- **[Horizon](https://github.com/horizon-rust/horizon)** by Ludovic Marie and the Horizon contributors (MIT): the
+  Minecraft Java Edition re-implementation this is built on. This repository is a fork; the `nspire/` folder and the
+  `nspire` changes under `crates/` are the port. Their README is kept as [README-Horizon.md](README-Horizon.md).
+- **[Ndless](https://ndless.me)** and **[Firebird](https://github.com/nspire-emus/firebird)**.
+- **Port**: written by **Claude** (Anthropic), directed and tested by the repository owner.
+- Minecraft is a trademark of Mojang. All game assets belong to Mojang and are not part of this repository.
 
-### Java parity: 100%
-
-Scores: 0 (absent), 0.25 (started), 0.5 (playable, major features missing), 0.75 (mostly complete) or 1 (complete and verified by differential tests); the percentage is their average. Last audited 2026-10-13: all 281 harnesses pass on Linux and macOS. The [port ledger](tools/port_ledger.py) adds a method-by-method view of what is ported.
-
-| Subsystem | Score | Main gaps |
-| --- | ---: | --- |
-| Window, input and game loop | 1 | None: game loop, options, camera, auto-jump, toggle sprint/sneak and frame limiter match |
-| Assets and resources | 1 | None: item models match over 196,290 stacks; the resource pack screen over 3,000 sessions |
-| Network protocol and multiplayer | 1 | None: joins vanilla servers; the dedicated server matches vanilla's files, login, configuration, play and command tree; LAN discovery over 462 cases (offline mode only) |
-| Chunk storage and palettes | 1 | None: client and saves share paletted containers, identical to vanilla over 266 scenarios |
-| Section meshing | 1 | None: 112 scenes and over a million quads identical to vanilla |
-| Rendering | 1 | None: entity models, block entity renderers (407 cases) and animations (296), HUD overlays (2,200 states), the recipe book (600), player list, subtitles and world border match |
-| Lighting | 1 | None: saved and relit light matches vanilla, slabs and stairs included |
-| World generation | 1 | None: 2,352 whole chunks over 225 structure sites, in all three dimensions, identical to vanilla |
-| Region files and saves | 1 | None: saves round-trip with vanilla; worlds from 1.8 to 26.2 upgrade as vanilla's DataFixers do |
-| Entities and physics | 1 | None: attributes, spawn rules, natural spawning (15,500 cases), raids and patrols (1,900), `finalizeSpawn` (24,000) and mob AI (92 scenarios) match |
-| Interaction and inventory | 1 | None: menu clicks over 8,000 sequences; recipe book placement (6,000), buttons (1,200), saved book (1,500), loom and crafter screens (1,600) |
-| Menus, HUD and chat | 1 | None: every command (758 over 39,685 inputs), scoreboards (81,000 operations), the player list (872,000 draw calls), chat and its suggestions (3,000 sessions) match |
-| Audio | 1 | None: the sound engine, sound events, music, situational music, ambience and subtitles match vanilla |
-| Block behaviours and ticking | 1 | None: block updates, random ticks, redstone, dispensers (6,000 cases), crafters (4,000), container spills (4,000), copper golems and the sculk family (435 scenarios) match |
-
-### Known issues
-
-Skins served over https show the default skin unless already cached; pack icons show the unknown-pack texture in game; item tooltips lack attribute lines.
-
-## Licence
-
-[MIT](LICENSE), for the project's original work; dependencies keep their own licences ([notices](THIRD_PARTY_NOTICES.md)). Minecraft is a trademark of Mojang Synergies AB; its code and assets belong to Mojang and Microsoft under the [Minecraft EULA](https://www.minecraft.net/en-us/eula).
-
-## Author
-
-Made by [Ludovic Marie](https://lu4ovic.com) ([@ludovic111](https://github.com/ludovic111)).
+License: MIT, like Horizon (see [LICENSE](LICENSE)).

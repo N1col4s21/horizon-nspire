@@ -1,0 +1,130 @@
+# Play profile at Video Settings' Resolution Low with Show FPS on: set in Options > Video Settings, then a new endless world walked about (prof.txt).
+key 2 200
+key enter 200
+wait 1500
+key 2 200
+key 2 200
+key 2 200
+key 2 200
+key enter 200
+wait 800
+key 6 200
+key 2 200
+key 2 200
+key 2 200
+key 6 200
+wait 500
+shot /home/you/fb-kit/run/w9-options.png
+key esc 200
+wait 800
+key esc 200
+wait 1500
+key enter 200
+wait 1500
+key enter 200
+wait 1500
+key 2 200
+key 2 200
+key 2 200
+key del 200
+key del 200
+key del 200
+key del 200
+key del 200
+key del 200
+key del 200
+key del 200
+key del 200
+type Trees
+wait 500
+key tab 200
+key enter 200
+key enter 200
+wait 500
+key 2 200
+key 2 200
+key 2 200
+key 2 200
+key 2 200
+key 2 200
+key enter 200
+wait 500
+key 2 200
+key 2 200
+type 12345
+wait 300
+shot /home/you/fb-kit/run/tB-seed.png
+key tab 200
+wait 300
+shot /home/you/fb-kit/run/tC-create.png
+key enter 200
+wait 15000
+shot /home/you/fb-kit/run/g0-making.png
+wait 15000
+shot /home/you/fb-kit/run/g1-making.png
+wait 15000
+shot /home/you/fb-kit/run/g2-making.png
+wait 15000
+shot /home/you/fb-kit/run/g3-making.png
+wait 15000
+wait 15000
+wait 15000
+wait 15000
+shot /home/you/fb-kit/run/w0-start.png
+profile /home/you/fb-kit/run/prof.txt
+key w 4000
+key space 300
+key w 2000
+key 4 700
+key 8 300
+key w 2000
+key 6 500
+key w 4000
+key space 300
+key w 2000
+key 4 700
+key 8 300
+key w 2000
+key 6 500
+key w 4000
+key space 300
+key w 2000
+key 4 700
+key 8 300
+key w 2000
+key 6 500
+key w 4000
+key space 300
+key w 2000
+key 4 700
+key 8 300
+key w 2000
+key 6 500
+key w 4000
+key space 300
+key w 2000
+key 4 700
+key 8 300
+key w 2000
+key 6 500
+key w 4000
+key space 300
+key w 2000
+key 4 700
+key 8 300
+key w 2000
+key 6 500
+shot /home/you/fb-kit/run/w1-walked.png
+profile off
+key esc 200
+wait 600
+key 2 200
+key 2 200
+key enter 200
+wait 8000
+key esc 200
+wait 800
+key 2 200
+key 2 200
+key enter 200
+wait 4000

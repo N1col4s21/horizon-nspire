@@ -92,11 +92,11 @@ impl Blocks<'_, '_> {
         self.w
             .registry
             .state(s)
-            .and_then(|st| st.properties.get(key).cloned())
+            .and_then(|st| st.properties.get(key).map(|v| v.to_string()))
     }
     fn with_prop(&self, s: BlockStateId, key: &str, value: &str) -> Option<BlockStateId> {
         let mut st = self.w.registry.state(s)?.clone();
-        st.properties.insert(key.to_owned(), value.to_owned());
+        st.properties.insert(key.into(), value.into());
         self.w.registry.resolve(&st).ok()
     }
     fn is_pale_oak_log(&self, p: [i32; 3]) -> bool {

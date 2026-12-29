@@ -50,7 +50,7 @@ impl<'r> MovementProperties<'r> {
             .registry
             .state(state)
             .ok_or_else(|| invalid("movement state outside registry"))?;
-        Ok(self.definitions[&state.name])
+        Ok(self.definitions[state.name.as_str()])
     }
 
     pub fn from_nbt(tag: &Tag, registry: &'r BlockRegistry) -> io::Result<Self> {
@@ -94,8 +94,51 @@ impl<'r> MovementProperties<'r> {
             );
         }
         for id in 0..registry.len() {
-            if !definitions.contains_key(&registry.state(BlockStateId(id as u32)).unwrap().name) {
+            if !definitions.contains_key(registry.state(BlockStateId(id as u32)).unwrap().name.as_str()) {
                 return Err(invalid("missing movement definition"));
+            }
+        }
+        Ok(Self {
+            registry,
+            definitions,
+        })
+    }
+    /// horizon-nspire: the decoded definitions for the calculator (see
+    /// `CachedCollisionRegistry::nspire_pack`).
+    pub fn nspire_pack(&self, w: &mut horizon_core::pack::Writer) {
+        w.tag("movement-properties");
+        w.len(self.definitions.len());
+        for (name, c) in &self.definitions {
+            w.str(name);
+            for v in [c.friction, c.speed_factor, c.jump_factor, c.bounce_restitution, c.fall_distance_reduction] {
+                w.f32(v);
+            }
+            w.bool(c.fence_gate);
+        }
+    }
+    pub fn nspire_unpack(
+        r: &mut horizon_core::pack::Reader,
+        registry: &'r BlockRegistry,
+    ) -> horizon_core::pack::Result<Self> {
+        r.tag("movement-properties")?;
+        let mut definitions = BTreeMap::new();
+        for _ in 0..r.len()? {
+            let name = r.str()?;
+            definitions.insert(
+                name,
+                MovementCoefficients {
+                    friction: r.f32()?,
+                    speed_factor: r.f32()?,
+                    jump_factor: r.f32()?,
+                    bounce_restitution: r.f32()?,
+                    fall_distance_reduction: r.f32()?,
+                    fence_gate: r.bool()?,
+                },
+            );
+        }
+        for id in 0..registry.len() {
+            if !definitions.contains_key(registry.state(BlockStateId(id as u32)).unwrap().name.as_str()) {
+                return Err(horizon_core::pack::PackError("missing movement definition".into()));
             }
         }
         Ok(Self {
@@ -115,30 +158,38 @@ impl<'r> MovementProperties<'r> {
                 return Err(invalid("unknown movement tag member"));
             }
         }
-        let states = (0..self.registry.len())
+        // horizon-nspire: a row per block (it depends on the name alone) and
+        // each state's row, not 35,723 rows of 32 bytes in one block
+        let mut row_of: BTreeMap<&str, u16> = BTreeMap::new();
+        let mut rows = Vec::new();
+        let index = (0..self.registry.len())
             .map(|id| {
-                let name = &self.registry.state(BlockStateId(id as u32)).unwrap().name;
-                MovementBlock {
-                    coefficients: self.definitions[name],
-                    fence: tags.fences.contains(name),
-                    wall: tags.walls.contains(name),
-                    suppresses_bounce: tags.suppresses_bounce.contains(name),
-                    water: name == "minecraft:water",
-                    bubble_column: name == "minecraft:bubble_column",
-                }
+                let name = self.registry.state(BlockStateId(id as u32)).unwrap().name.as_str();
+                *row_of.entry(name).or_insert_with(|| {
+                    rows.push(MovementBlock {
+                        coefficients: self.definitions[name],
+                        fence: tags.fences.contains(name),
+                        wall: tags.walls.contains(name),
+                        suppresses_bounce: tags.suppresses_bounce.contains(name),
+                        water: name == "minecraft:water",
+                        bubble_column: name == "minecraft:bubble_column",
+                    });
+                    (rows.len() - 1) as u16
+                })
             })
             .collect();
-        Ok(BoundMovementProperties { states })
+        Ok(BoundMovementProperties { rows, index })
     }
 }
 pub struct BoundMovementProperties {
-    states: Vec<MovementBlock>,
+    rows: Vec<MovementBlock>,
+    index: Vec<u16>,
 }
 impl BoundMovementProperties {
     pub fn get(&self, state: BlockStateId) -> io::Result<MovementBlock> {
-        self.states
+        self.index
             .get(state.0 as usize)
-            .copied()
+            .map(|&row| self.rows[row as usize])
             .ok_or_else(|| invalid("movement state outside registry"))
     }
 }

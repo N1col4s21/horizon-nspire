@@ -1,0 +1,83 @@
+# Profile of world making: like hzport-speed.fbs with World Size 4x4; samples pc/lr every 10 ms from Create to the game.
+key 2 200
+key enter 200
+wait 1500
+key 2 200
+key 2 200
+key 4 200
+key 4 200
+wait 500
+key esc 200
+wait 1500
+key enter 200
+wait 1500
+key enter 200
+wait 1500
+key 2 200
+key 2 200
+key 2 200
+key del 200
+key del 200
+key del 200
+key del 200
+key del 200
+key del 200
+key del 200
+key del 200
+key del 200
+type Trees
+wait 500
+key tab 200
+key enter 200
+key enter 200
+wait 500
+key 2 200
+key 2 200
+key 2 200
+key 2 200
+key 2 200
+key 2 200
+key enter 200
+wait 500
+key 2 200
+key 2 200
+type 12345
+wait 300
+shot /home/you/fb-kit/run/tB-seed.png
+key tab 200
+wait 300
+shot /home/you/fb-kit/run/tC-create.png
+profile /home/you/fb-kit/run/prof.txt
+key enter 200
+wait 60000
+shot /home/you/fb-kit/run/g0-making.png
+wait 60000
+shot /home/you/fb-kit/run/g1-making.png
+wait 60000
+shot /home/you/fb-kit/run/g2-making.png
+wait 60000
+shot /home/you/fb-kit/run/g3-making.png
+profile off
+key 6 1500
+shot /home/you/fb-kit/run/m0-start.png
+key 4 6000
+shot /home/you/fb-kit/run/m1-turned.png
+key w 4000
+shot /home/you/fb-kit/run/m2-walked.png
+key 6 6000
+shot /home/you/fb-kit/run/m3-turned.png
+key esc 200
+wait 600
+key 2 200
+key 2 200
+key enter 200
+wait 6000
+key esc 200
+wait 800
+key 2 200
+key 2 200
+key enter 200
+wait 4000
+wait 3000
+get /Horizon/hzr/saves/trees/chunks.tns /home/you/fb-kit/run/chunks.tns
+get /Horizon/hzr/saves/trees/meshes.tns /home/you/fb-kit/run/meshes.tns

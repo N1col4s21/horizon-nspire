@@ -1,0 +1,13 @@
+[package]
+name = "nspire-renderprobe"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# horizon-nspire: measures Horizon's client render pipeline (assets, models,
+# sprites, lighting, mesher) on a generated chunk, step by step.
+[dependencies]
+horizon-client-render = { path = "../horizon-client-render" }
+horizon-world = { path = "../horizon-world" }
+horizon-core = { path = "../horizon-core" }
+bytemuck = "1.24"

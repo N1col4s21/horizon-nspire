@@ -1,0 +1,27 @@
+[package]
+name = "rendercalc"
+version = "0.1.0"
+edition = "2024"
+
+# Horizon's client render pipeline (assets, models, lighting, mesher) on the
+# calculator, through horizon-render-core (the GPU-free half of
+# horizon-client-render).
+[lib]
+crate-type = ["staticlib"]
+
+[dependencies]
+horizon-render-core = { path = "../../crates/horizon-render-core" }
+horizon-world = { path = "../../crates/horizon-world" }
+horizon-core = { path = "../../crates/horizon-core" }
+ndless-rt = { path = "../rt/ndless-rt" }
+bytemuck = "1.24"
+
+[patch.crates-io]
+libc = { path = "../vendor/libc" }
+
+[profile.release]
+panic = "abort"
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+debug = false

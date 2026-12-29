@@ -238,7 +238,7 @@ impl ScaffoldingCollision {
             .and_then(|v| crate::registry::java_integer(v))
             .filter(|v| (0..=7).contains(v))
             .ok_or_else(|| crate::compression::invalid("invalid scaffold distance"))?;
-        let bottom = match state.properties.get("bottom").map(String::as_str) {
+        let bottom = match state.properties.get("bottom").map(|v| v.as_str()) {
             Some("true") => true,
             Some("false") => false,
             _ => return Err(crate::compression::invalid("invalid scaffold bottom")),

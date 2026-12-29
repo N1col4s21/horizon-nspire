@@ -157,7 +157,7 @@ fn atan2(mut y: f64, mut x: f64) -> f64 {
 /// The padded section as `FlowingFluid.getFlow` sees it (section-relative positions).
 struct FlowView<'a> {
     pad: &'a Padded,
-    info: &'a [Info],
+    info: &'a super::InfoTable,
 }
 impl FlowView<'_> {
     fn id(&self, p: BlockPos) -> u32 {

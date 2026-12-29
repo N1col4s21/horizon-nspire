@@ -80,7 +80,7 @@ impl MobWorld<'_> {
         self.registry
             .state(self.world.block(x, y, z))
             .and_then(|s| s.properties.get(key))
-            .map(String::as_str)
+            .map(|v| v.as_str())
     }
     pub fn has_tag(&self, tag: &str, block: &str) -> bool {
         self.block_tags.get(tag).is_some_and(|s| s.contains(block))

@@ -1,0 +1,60 @@
+[package]
+name = "hzport"
+version = "0.1.0"
+edition = "2024"
+
+# Horizon on the TI-Nspire: Horizon's world generator, light engine and
+# mesher (horizon-render-core), drawn by a software rasterizer in place of
+# the GPU.
+[lib]
+crate-type = ["staticlib", "rlib"]
+
+[[bin]]
+name = "hzport-pc"
+path = "src/bin/hzport-pc.rs"
+
+[dependencies]
+horizon-render-core = { path = "../../crates/horizon-render-core" }
+horizon-motion-core = { path = "../../crates/horizon-motion-core" }
+horizon-world = { path = "../../crates/horizon-world" }
+horizon-core = { path = "../../crates/horizon-core" }
+horizon-assets = { path = "../../crates/horizon-assets" }
+horizon-items = { path = "../../crates/horizon-items" }
+horizon-client-core = { path = "../../crates/horizon-client-core" }
+miniz_oxide = "0.8"
+serde_json = "1"
+glam = "0.30"
+
+[target.'cfg(target_os = "horizon")'.dependencies]
+ndless-rt = { path = "../rt/ndless-rt" }
+
+[patch.crates-io]
+libc = { path = "../vendor/libc" }
+
+[profile.release]
+panic = "abort"
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+debug = "line-tables-only"
+
+# Horizon's crates (most of the program, little of the frame time) for the
+# smallest code: the program comes out of the calculator's heap. The port's
+# own code (the drawing) stays at "s", its hot loops `#[optimize(speed)]`.
+[profile.release.package."*"]
+opt-level = "z"
+
+# ...but the crates that run every tick for speed (2026-12-06: with 20 mobs
+# the mobs' AI and physics, collisions, block lookups and the random were a
+# third of the frame; at "z" nothing in them is inlined)
+[profile.release.package.horizon-motion-core]
+opt-level = "s"
+[profile.release.package.horizon-core]
+opt-level = 2
+# the vector maths of the mobs' drawing (each Vec4 add was a call at "z")
+[profile.release.package.glam]
+opt-level = 2
+[profile.release.package.horizon-world]
+opt-level = "z"
+[profile.release.package.horizon-render-core]
+opt-level = "z"

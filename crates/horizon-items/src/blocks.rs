@@ -1,6 +1,7 @@
 //! Per-state gameplay facts exported from vanilla's own block-state accessors
 //! (`gameplay-facts.json`), indexed by registry state ID.
 mod decode;
+mod nspire_pack;
 use crate::Result;
 use horizon_world::{
     level::{Behaviours, GameplayStateSource},
@@ -220,10 +221,97 @@ impl GameplayStateSource for GameplayProjection {
 }
 
 pub struct BlockFacts {
-    pub states: Vec<StateFacts>,
+    pub states: FactsTable,
     pub air: BlockStateId,
 }
+/// horizon-nspire: the facts of every state as their distinct rows and a row
+/// per state. 35,723 states have 20,815 distinct rows; most of a row
+/// (names, sounds, class chain, shapes) is shared by a block's states.
+#[derive(Clone, Default)]
+pub struct FactsTable {
+    rows: Vec<StateFacts>,
+    index: Vec<u16>,
+}
+impl FactsTable {
+    pub fn len(&self) -> usize {
+        self.index.len()
+    }
+    pub fn is_empty(&self) -> bool {
+        self.index.is_empty()
+    }
+    #[inline]
+    pub fn get(&self, state: usize) -> Option<&StateFacts> {
+        self.index.get(state).map(|&row| &self.rows[row as usize])
+    }
+    pub fn iter(&self) -> FactsIter<'_> {
+        FactsIter {
+            rows: &self.rows,
+            index: self.index.iter(),
+        }
+    }
+    /// The number of distinct rows.
+    pub fn rows(&self) -> usize {
+        self.rows.len()
+    }
+}
+impl From<Vec<StateFacts>> for FactsTable {
+    fn from(all: Vec<StateFacts>) -> Self {
+        let mut ids: HashMap<String, u16> = HashMap::new();
+        let mut rows = Vec::new();
+        let index = all
+            .into_iter()
+            .map(|facts| {
+                let key = format!("{facts:?}");
+                *ids.entry(key).or_insert_with(|| {
+                    rows.push(facts);
+                    u16::try_from(rows.len() - 1).expect("over 65,536 distinct block fact rows")
+                })
+            })
+            .collect();
+        rows.shrink_to_fit();
+        Self { rows, index }
+    }
+}
+impl std::ops::Index<usize> for FactsTable {
+    type Output = StateFacts;
+    #[inline]
+    fn index(&self, state: usize) -> &StateFacts {
+        &self.rows[self.index[state] as usize]
+    }
+}
+impl<'a> IntoIterator for &'a FactsTable {
+    type Item = &'a StateFacts;
+    type IntoIter = FactsIter<'a>;
+    fn into_iter(self) -> FactsIter<'a> {
+        self.iter()
+    }
+}
+#[derive(Clone)]
+pub struct FactsIter<'a> {
+    rows: &'a [StateFacts],
+    index: std::slice::Iter<'a, u16>,
+}
+impl<'a> Iterator for FactsIter<'a> {
+    type Item = &'a StateFacts;
+    #[inline]
+    fn next(&mut self) -> Option<&'a StateFacts> {
+        self.index.next().map(|&row| &self.rows[row as usize])
+    }
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        self.index.size_hint()
+    }
+}
+impl DoubleEndedIterator for FactsIter<'_> {
+    fn next_back(&mut self) -> Option<Self::Item> {
+        self.index.next_back().map(|&row| &self.rows[row as usize])
+    }
+}
+impl ExactSizeIterator for FactsIter<'_> {}
 impl BlockFacts {
+    /// horizon-nspire: distinct StateFacts rows.
+    pub fn nspire_distinct(&self) -> usize {
+        self.states.rows()
+    }
     pub fn load(root: &Path, registry: &BlockRegistry) -> Result<Self> {
         let behaviours: Value = serde_json::from_reader(BufReader::new(File::open(
             root.join("block-behaviours.json"),
@@ -335,7 +423,7 @@ impl BlockFacts {
             }
             let state = registry.state(id).ok_or("missing registry state")?;
             let sound = &entry.sound;
-            let prop = |k: &str| state.properties.get(k).map(String::as_str);
+            let prop = |k: &str| state.properties.get(k).map(|v| v.as_str());
             let (fluid, fluid_level, fluid_falling) = match state.name.as_str() {
                 "minecraft:water" | "minecraft:lava" => {
                     let level: u8 = prop("level").and_then(|v| v.parse().ok()).unwrap_or(0);
@@ -433,7 +521,7 @@ impl BlockFacts {
         let extra = callback(entries)?;
         Ok((
             Self {
-                states,
+                states: states.into(),
                 air: registry
                     .default_state("minecraft:air")
                     .ok_or("missing air")?,

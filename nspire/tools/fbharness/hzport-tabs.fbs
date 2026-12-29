@@ -1,0 +1,106 @@
+# Mobs: a new endless world, looked around in on the ground (the mobs it starts with, and those that spawn), pictures each way; the log has mob counts and tick times.
+key 2 200
+key enter 200
+wait 1500
+key 2 200
+key 2 200
+key 4 200
+wait 500
+shot /home/you/fb-kit/run/w9-options.png
+key esc 200
+wait 1500
+key enter 200
+wait 1500
+key enter 200
+wait 1500
+key 2 200
+key 2 200
+key 2 200
+key del 200
+key del 200
+key del 200
+key del 200
+key del 200
+key del 200
+key del 200
+key del 200
+key del 200
+type Trees
+wait 500
+key tab 200
+key enter 200
+key enter 200
+wait 500
+key 2 200
+key 2 200
+key 2 200
+key 2 200
+key 2 200
+key 2 200
+key enter 200
+wait 500
+key 2 200
+key 2 200
+type 12345
+wait 300
+shot /home/you/fb-kit/run/tB-seed.png
+key tab 200
+wait 300
+shot /home/you/fb-kit/run/tC-create.png
+key enter 200
+wait 15000
+shot /home/you/fb-kit/run/g0-making.png
+wait 15000
+shot /home/you/fb-kit/run/g1-making.png
+wait 15000
+shot /home/you/fb-kit/run/g2-making.png
+wait 15000
+shot /home/you/fb-kit/run/g3-making.png
+wait 15000
+wait 15000
+wait 15000
+wait 15000
+key e 300
+wait 1500
+shot /home/you/fb-kit/run/c00.png
+key 3 300
+wait 1200
+shot /home/you/fb-kit/run/c01.png
+key 3 300
+wait 1200
+shot /home/you/fb-kit/run/c02.png
+key 3 300
+wait 1200
+shot /home/you/fb-kit/run/c03.png
+key 3 300
+wait 1200
+shot /home/you/fb-kit/run/c04.png
+key 3 300
+wait 1200
+shot /home/you/fb-kit/run/c05.png
+key 3 300
+wait 1200
+shot /home/you/fb-kit/run/c06.png
+key 3 300
+wait 1200
+shot /home/you/fb-kit/run/c07.png
+key 3 300
+wait 1200
+shot /home/you/fb-kit/run/c08.png
+key 3 300
+wait 1200
+shot /home/you/fb-kit/run/c09.png
+key 3 300
+wait 1200
+shot /home/you/fb-kit/run/c10.png
+key 3 300
+wait 1200
+shot /home/you/fb-kit/run/c11.png
+key 3 300
+wait 1200
+shot /home/you/fb-kit/run/c12.png
+key 3 300
+wait 1200
+shot /home/you/fb-kit/run/c13.png
+key esc 300
+wait 1000

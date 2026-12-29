@@ -14,10 +14,10 @@ use horizon_core::{
 use std::{collections::BTreeSet, sync::Arc};
 #[derive(Clone, Debug)]
 pub struct BlueIceFeature {
-    water: Arc<BTreeSet<BlockStateId>>,
-    packed: Arc<BTreeSet<BlockStateId>>,
-    blue: Arc<BTreeSet<BlockStateId>>,
-    replaceable: BTreeSet<BlockStateId>,
+    water: Arc<crate::state_set::StateSet>,
+    packed: Arc<crate::state_set::StateSet>,
+    blue: Arc<crate::state_set::StateSet>,
+    replaceable: crate::state_set::StateSet,
     output: BlockStateId,
 }
 #[derive(Debug)]
@@ -41,7 +41,7 @@ impl BlueIceFeature {
         let water = bindings.predicate_block_set(r#""minecraft:water""#)?;
         let packed = bindings.predicate_block_set(r#""minecraft:packed_ice""#)?;
         let blue = bindings.predicate_block_set(r#""minecraft:blue_ice""#)?;
-        let mut replaceable: BTreeSet<_> = bindings.air.into_iter().collect();
+        let mut replaceable: crate::state_set::StateSet = bindings.air.into_iter().collect();
         replaceable.extend(water.iter().copied());
         replaceable.extend(packed.iter().copied());
         replaceable.extend(

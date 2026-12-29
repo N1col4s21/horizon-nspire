@@ -34,7 +34,7 @@ impl<'r> ClimbingRegistry<'r> {
         for i in 0..registry.len() {
             let s = registry.state(BlockStateId(i as u32)).unwrap();
             let facing = || -> io::Result<u8> {
-                match s.properties.get("facing").map(String::as_str) {
+                match s.properties.get("facing").map(|v| v.as_str()) {
                     Some("north") => Ok(0),
                     Some("south") => Ok(1),
                     Some("west") => Ok(2),
@@ -42,9 +42,9 @@ impl<'r> ClimbingRegistry<'r> {
                     _ => Err(invalid("invalid climbing facing")),
                 }
             };
-            let open_trapdoor = if trapdoors.contains(&s.name) {
+            let open_trapdoor = if trapdoors.contains(s.name.as_str()) {
                 let f = facing()?;
-                match s.properties.get("open").map(String::as_str) {
+                match s.properties.get("open").map(|v| v.as_str()) {
                     Some("true") => Some(f),
                     Some("false") => None,
                     _ => return Err(invalid("invalid trapdoor open state")),
@@ -53,8 +53,8 @@ impl<'r> ClimbingRegistry<'r> {
                 None
             };
             states.push(State {
-                climbable: climbable.contains(&s.name),
-                glide_through: glide_through.contains(&s.name),
+                climbable: climbable.contains(s.name.as_str()),
+                glide_through: glide_through.contains(s.name.as_str()),
                 open_trapdoor,
                 ladder: if s.name == "minecraft:ladder" {
                     Some(facing()?)

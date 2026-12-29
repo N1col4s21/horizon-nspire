@@ -238,7 +238,7 @@ impl Goal for LayEgg {
                 .default_state("minecraft:turtle_egg")
                 .and_then(|d| registry.state(d).cloned())
                 .and_then(|mut s| {
-                    s.properties.insert("eggs".into(), eggs.to_string());
+                    s.properties.insert("eggs".into(), eggs.to_string().into());
                     registry.resolve(&s).ok()
                 });
             let b = self.0.block;

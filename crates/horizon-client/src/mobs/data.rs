@@ -40,8 +40,51 @@ pub enum Placement {
     InLava,
     NoRestrictions,
 }
+/// Each block state's [`StateData`], kept as the distinct rows and a row
+/// number per state (most states share a row: 35,723 states, a few hundred
+/// rows).
+#[derive(Clone, Debug, Default)]
+pub struct StateTable {
+    rows: Vec<StateData>,
+    index: Vec<u16>,
+}
+impl StateTable {
+    pub fn get(&self, i: usize) -> Option<&StateData> {
+        self.index.get(i).map(|&r| &self.rows[usize::from(r)])
+    }
+    pub fn len(&self) -> usize {
+        self.index.len()
+    }
+    pub fn is_empty(&self) -> bool {
+        self.index.is_empty()
+    }
+    pub fn iter(&self) -> impl Iterator<Item = &StateData> + '_ {
+        self.index.iter().map(|&r| &self.rows[usize::from(r)])
+    }
+}
+impl From<Vec<StateData>> for StateTable {
+    fn from(states: Vec<StateData>) -> Self {
+        let mut rows: Vec<StateData> = Vec::new();
+        let mut seen: HashMap<(PathType, u16, u32), u16> = HashMap::new();
+        let index = states
+            .into_iter()
+            .map(|s| {
+                *seen.entry((s.path, s.flags, s.top.to_bits())).or_insert_with(|| {
+                    rows.push(s);
+                    (rows.len() - 1) as u16
+                })
+            })
+            .collect();
+        Self { rows, index }
+    }
+}
+impl FromIterator<StateData> for StateTable {
+    fn from_iter<I: IntoIterator<Item = StateData>>(iter: I) -> Self {
+        iter.into_iter().collect::<Vec<_>>().into()
+    }
+}
 pub struct MobData {
-    pub states: Vec<StateData>,
+    pub states: StateTable,
     pub placements: HashMap<String, Placement>,
     /// Each entity type's `SpawnPlacements.getHeightmapType`.
     pub heightmaps: HashMap<String, String>,

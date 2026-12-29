@@ -1,0 +1,80 @@
+# The enchanting table: the "Mobs" save with a table ahead (HZ_ENCH), the
+# table opened (9), the sword and the lapis moved in with the keys, the
+# third offer taken, the screen closed.
+key enter 200
+wait 2500
+key enter 200
+wait 60000
+shot /home/you/fb-kit/run/e0-world.png
+key 9 300
+wait 3000
+shot /home/you/fb-kit/run/e1-table.png
+# to the hotbar's first slot (the sword), picked up, back to the item slot
+key 2 200
+wait 400
+key 2 200
+wait 400
+key 2 200
+wait 400
+key 2 200
+wait 400
+key enter 200
+wait 600
+key 8 200
+wait 400
+key 8 200
+wait 400
+key 8 200
+wait 400
+key 8 200
+wait 400
+key enter 200
+wait 1500
+shot /home/you/fb-kit/run/e2-sword.png
+# the lapis (hotbar slot 2) into the lapis slot
+key 2 200
+wait 400
+key 2 200
+wait 400
+key 2 200
+wait 400
+key 2 200
+wait 400
+key 6 200
+wait 400
+key enter 200
+wait 600
+key 8 200
+wait 400
+key 8 200
+wait 400
+key 8 200
+wait 400
+key 8 200
+wait 400
+key enter 200
+wait 2500
+shot /home/you/fb-kit/run/e3-offers.png
+# the third offer
+key 6 200
+wait 400
+key enter 200
+wait 2500
+shot /home/you/fb-kit/run/e4-enchanted.png
+key esc 200
+wait 3000
+shot /home/you/fb-kit/run/e5-closed.png
+key esc 200
+wait 1500
+key 2 200
+wait 300
+key 2 200
+wait 300
+key 2 200
+wait 300
+key 2 200
+wait 300
+key 2 200
+wait 300
+key enter 200
+wait 8000

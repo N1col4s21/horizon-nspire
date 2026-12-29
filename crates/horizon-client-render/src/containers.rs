@@ -177,6 +177,19 @@ impl Skull {
         }
     }
 }
+/// horizon-nspire: no skin services on the calculator (no network): a skull
+/// draws its `DefaultPlayerSkin` fallback.
+#[cfg(feature = "nspire-slice")]
+impl SkullSkin {
+    pub fn of(_profile: &horizon_world::nbt::Tag) -> Self {
+        Self {
+            download: None,
+            dynamic: None,
+            fallback: "entity/player/slim/steve",
+        }
+    }
+}
+#[cfg(not(feature = "nspire-slice"))]
 impl SkullSkin {
     pub fn of(profile: &horizon_world::nbt::Tag) -> Self {
         let download = crate::skins::profile_skin_url_nbt(profile).and_then(|url| {

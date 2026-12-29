@@ -1,0 +1,57 @@
+# A new world with Horizon's decoration (trees, flowers, ores): Singleplayer, Create New World (keys as hzport-worlds.fbs), wait for the build, look around.
+key enter 200
+wait 1500
+key enter 200
+wait 1500
+key 2 200
+key 2 200
+key 2 200
+key del 200
+key del 200
+key del 200
+key del 200
+key del 200
+key del 200
+key del 200
+key del 200
+key del 200
+type Trees
+wait 500
+key tab 200
+key enter 200
+key enter 200
+wait 500
+shot /home/you/fb-kit/run/tA-creative.png
+key 2 200
+key 2 200
+key 2 200
+key enter 200
+wait 60000
+shot /home/you/fb-kit/run/t0-building.png
+wait 60000
+shot /home/you/fb-kit/run/t1-building.png
+wait 60000
+shot /home/you/fb-kit/run/t2-building.png
+wait 60000
+shot /home/you/fb-kit/run/t3-game.png
+key 6 1500
+shot /home/you/fb-kit/run/t4-turn.png
+key 6 1500
+shot /home/you/fb-kit/run/t5-turn.png
+key 6 1500
+shot /home/you/fb-kit/run/t6-turn.png
+key 6 1500
+shot /home/you/fb-kit/run/t7-turn.png
+# Horizon's block simulation: the door (hotbar slot 9) on the ground ahead, then opened
+key 2 900
+wait 500
+key 1 300
+wait 500
+key 9 300
+wait 1500
+shot /home/you/fb-kit/run/t8-door.png
+key 8 300
+wait 800
+key 9 300
+wait 1500
+shot /home/you/fb-kit/run/t9-door-open.png

@@ -7,7 +7,23 @@ pub struct InterpolatedSampler {
     input: Arc<dyn DensitySampler>,
     cell_size: [i32; 3],
     inverse: [f32; 3],
+    corners: Arc<std::sync::Mutex<Corners>>,
 }
+
+/// Corner columns of the coarse grid sampled lately, by their x z. A chunk's
+/// +x and +z border columns are its neighbours' -x and -z ones, which vanilla
+/// samples again for each chunk; a corner's value depends on its position
+/// alone, so a kept column is what sampling it again would give, bit for bit.
+#[derive(Debug, Default)]
+struct Corners {
+    /// the columns' lowest y and height in corners
+    shape: (i32, usize),
+    columns: std::collections::HashMap<(i32, i32), Box<[f32]>>,
+    /// in the order they came, the oldest forgotten first
+    order: std::collections::VecDeque<(i32, i32)>,
+}
+/// Enough for a row of chunks of a 32-chunk area and the row before.
+const CORNER_COLUMNS: usize = 320;
 impl InterpolatedSampler {
     pub fn new(
         input: Arc<dyn DensitySampler>,
@@ -22,7 +38,84 @@ impl InterpolatedSampler {
             input,
             cell_size,
             inverse: cell_size.map(|size| 1.0 / size as f32),
+            corners: Arc::default(),
         })
+    }
+
+    /// The input over `coarse` (corner columns, Y innermost) into `samples`:
+    /// columns kept from earlier volumes copied, the rest sampled as one box.
+    fn sample_corners(
+        &self,
+        context: &mut SamplerContext,
+        samples: &mut [f32],
+        coarse: DensityVolume,
+    ) -> Result<(), SampleError> {
+        let [sx, sy, sz] = coarse.sizes();
+        let [mx, my, mz] = coarse.minimum();
+        let key = |x: usize, z: usize| {
+            (
+                mx.wrapping_add((x as i32).wrapping_mul(self.cell_size[0])),
+                mz.wrapping_add((z as i32).wrapping_mul(self.cell_size[2])),
+            )
+        };
+        let column = |x: usize, z: usize| (x + z * sx) * sy;
+        // the box of the columns not kept
+        let (mut x0, mut x1, mut z0, mut z1) = (usize::MAX, 0, usize::MAX, 0);
+        {
+            let mut corners = self.corners.lock().unwrap_or_else(|e| e.into_inner());
+            if corners.shape != (my, sy) {
+                corners.columns.clear();
+                corners.order.clear();
+                corners.shape = (my, sy);
+            }
+            for z in 0..sz {
+                for x in 0..sx {
+                    match corners.columns.get(&key(x, z)) {
+                        Some(kept) => samples[column(x, z)..column(x, z) + sy].copy_from_slice(kept),
+                        None => (x0, x1, z0, z1) = (x0.min(x), x1.max(x + 1), z0.min(z), z1.max(z + 1)),
+                    }
+                }
+            }
+        }
+        if x0 == usize::MAX {
+            return Ok(());
+        }
+        if (x0, x1, z0, z1) == (0, sx, 0, sz) {
+            self.input.sample_volume(context, samples, coarse)?;
+        } else {
+            let part = DensityVolume::new(
+                [(x1 - x0) as i32, sy as i32, (z1 - z0) as i32],
+                [key(x0, z0).0, my, key(x0, z0).1],
+                self.cell_size,
+            )?;
+            let width = x1 - x0;
+            context.with_buffer(part.size(), |context, sampled| {
+                self.input.sample_volume(context, sampled, part)?;
+                for z in z0..z1 {
+                    for x in x0..x1 {
+                        let from = (x - x0 + (z - z0) * width) * sy;
+                        samples[column(x, z)..column(x, z) + sy].copy_from_slice(&sampled[from..from + sy]);
+                    }
+                }
+                Ok(())
+            })?;
+        }
+        let mut corners = self.corners.lock().unwrap_or_else(|e| e.into_inner());
+        for z in z0..z1 {
+            for x in x0..x1 {
+                let k = key(x, z);
+                if corners.columns.contains_key(&k) {
+                    continue;
+                }
+                corners.columns.insert(k, samples[column(x, z)..column(x, z) + sy].into());
+                corners.order.push_back(k);
+                if corners.order.len() > CORNER_COLUMNS {
+                    let old = corners.order.pop_front().unwrap();
+                    corners.columns.remove(&old);
+                }
+            }
+        }
+        Ok(())
     }
 
     fn sample_block_volume(
@@ -49,7 +142,7 @@ impl InterpolatedSampler {
             self.cell_size,
         )?;
         context.with_buffer(coarse.size(), |context, samples| {
-            self.input.sample_volume(context, samples, coarse)?;
+            self.sample_corners(context, samples, coarse)?;
             for z in 0..counts[2] {
                 for x in 0..counts[0] {
                     for y in 0..counts[1] {

@@ -50,6 +50,31 @@ struct ShapeIdentity {
 }
 
 impl VoxelShape {
+    /// horizon-nspire: the shape's grid and cells, which `nspire_unpack`
+    /// builds the same shape from (a new identity: not the empty or block
+    /// singletons, which packs refer to by their own ids).
+    pub fn nspire_pack(&self, w: &mut crate::pack::Writer) {
+        for axis in self.coords.iter() {
+            w.seq(axis, |w, v| w.f64(*v));
+        }
+        w.seq(&self.occupancy, |w, v| w.u64(*v));
+        w.bool(self.cube);
+        for c in self.coordinate_cubes {
+            w.bool(c);
+        }
+    }
+    pub fn nspire_unpack(r: &mut crate::pack::Reader) -> crate::pack::Result<Self> {
+        let coords = [r.seq(|r| r.f64())?, r.seq(|r| r.f64())?, r.seq(|r| r.f64())?];
+        let words = r.seq(|r| r.u64())?;
+        let cube = r.bool()?;
+        let coordinate_cubes = [r.bool()?, r.bool()?, r.bool()?];
+        let count: usize = coords.iter().map(|c| c.len().saturating_sub(1)).product();
+        let occupied: Vec<bool> = (0..count)
+            .map(|i| words.get(i / 64).is_some_and(|w| w >> (i % 64) & 1 != 0))
+            .collect();
+        Self::build(coords, &occupied, cube, coordinate_cubes)
+            .map_err(|e| crate::pack::PackError(format!("shape: {e:?}")))
+    }
     pub fn from_grid(coords: [Vec<f64>; 3], occupied: &[bool]) -> Result<Self, ShapeError> {
         Self::build(coords, occupied, false, [false; 3])
     }
@@ -168,6 +193,15 @@ impl VoxelShape {
     }
     /// A separately constructed shape with the same immutable grid. Storage is
     /// shared, while identity-sensitive vanilla join shortcuts remain distinct.
+    /// horizon-nspire: whether `other` shares this shape's grid storage (a
+    /// `fresh_identity` of it, or of a shape it was cloned from).
+    pub fn nspire_same_storage(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.coords, &other.coords)
+    }
+    /// The storage `nspire_same_storage` compares, as a map key.
+    pub fn nspire_storage_key(&self) -> usize {
+        Arc::as_ptr(&self.coords).cast::<()>() as usize
+    }
     pub fn fresh_identity(&self) -> Self {
         let mut shape = self.clone();
         shape.identity = Arc::new(ShapeIdentity::default());

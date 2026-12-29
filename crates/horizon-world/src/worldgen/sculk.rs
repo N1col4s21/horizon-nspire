@@ -61,9 +61,9 @@ pub struct SculkPatchFeature {
     sensor: BlockStateId,
     water: BlockStateId,
     air: BlockStateId,
-    replaceable_world_gen: Arc<BTreeSet<BlockStateId>>,
-    replaceable: Arc<BTreeSet<BlockStateId>>,
-    inhibitors: Arc<BTreeSet<BlockStateId>>,
+    replaceable_world_gen: Arc<crate::state_set::StateSet>,
+    replaceable: Arc<crate::state_set::StateSet>,
+    inhibitors: Arc<crate::state_set::StateSet>,
     blocks: Arc<TreeBlocks>,
 }
 impl SculkPatchFeature {
@@ -84,7 +84,7 @@ impl SculkPatchFeature {
                 .default_state(name)
                 .ok_or_else(|| DecodeError::Registry(format!("missing sculk block {name}")))
         };
-        let tag = |name: &str| -> Arc<BTreeSet<BlockStateId>> {
+        let tag = |name: &str| -> Arc<crate::state_set::StateSet> {
             bindings.tags.get(name).cloned().unwrap_or_default()
         };
         let blocks = bindings.tree_blocks()?;

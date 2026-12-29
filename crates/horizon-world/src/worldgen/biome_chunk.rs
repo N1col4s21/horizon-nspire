@@ -46,6 +46,14 @@ impl<T: Clone> BiomeChunk<T> {
                 .collect(),
         })
     }
+    /// horizon-nspire: the value at an absolute quart (as `noise_biome` reads it).
+    pub fn nspire_set(&mut self, quart: [i32; 3], value: T) {
+        let bottom = self.min_y >> 2;
+        let section = ((quart[1] - bottom) >> 2) as usize;
+        if let Some(s) = self.sections.get_mut(section) {
+            s[index(quart[0], quart[1], quart[2])] = value;
+        }
+    }
     pub fn section(&self, index: usize) -> Option<&[T; 64]> {
         self.sections.get(index)
     }

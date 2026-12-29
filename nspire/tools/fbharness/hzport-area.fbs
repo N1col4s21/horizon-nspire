@@ -1,0 +1,167 @@
+# Area world: Options shows World Size; a new world (Trees) is made whole (12x12), then walked across, its chunks streaming; Save and Quit, Quit Game.
+key 2 200
+key enter 200
+wait 1500
+shot /home/you/fb-kit/run/o0-options.png
+key esc 200
+wait 1500
+key enter 200
+wait 1500
+key enter 200
+wait 1500
+key 2 200
+key 2 200
+key 2 200
+key del 200
+key del 200
+key del 200
+key del 200
+key del 200
+key del 200
+key del 200
+key del 200
+key del 200
+type Trees
+wait 500
+key tab 200
+key enter 200
+key enter 200
+wait 500
+shot /home/you/fb-kit/run/tA-creative.png
+key 2 200
+key 2 200
+key 2 200
+key enter 200
+wait 60000
+shot /home/you/fb-kit/run/g00-making.png
+wait 60000
+shot /home/you/fb-kit/run/g01-making.png
+wait 60000
+shot /home/you/fb-kit/run/g02-making.png
+wait 60000
+shot /home/you/fb-kit/run/g03-making.png
+wait 60000
+shot /home/you/fb-kit/run/g04-making.png
+wait 60000
+shot /home/you/fb-kit/run/g05-making.png
+wait 60000
+shot /home/you/fb-kit/run/g06-making.png
+wait 60000
+shot /home/you/fb-kit/run/g07-making.png
+wait 60000
+shot /home/you/fb-kit/run/g08-making.png
+wait 60000
+shot /home/you/fb-kit/run/g09-making.png
+wait 60000
+shot /home/you/fb-kit/run/g10-making.png
+wait 60000
+shot /home/you/fb-kit/run/g11-making.png
+wait 60000
+shot /home/you/fb-kit/run/g12-making.png
+wait 60000
+shot /home/you/fb-kit/run/g13-making.png
+wait 60000
+shot /home/you/fb-kit/run/g14-making.png
+wait 60000
+shot /home/you/fb-kit/run/g15-making.png
+key 6 1500
+shot /home/you/fb-kit/run/m0-start.png
+key w 3000
+key space 300
+key w 3000
+key space 300
+key w 3000
+key space 300
+shot /home/you/fb-kit/run/w0-walking.png
+key w 3000
+key space 300
+key w 3000
+key space 300
+key w 3000
+key space 300
+shot /home/you/fb-kit/run/w1-walking.png
+key w 3000
+key space 300
+key w 3000
+key space 300
+key w 3000
+key space 300
+shot /home/you/fb-kit/run/w2-walking.png
+key w 3000
+key space 300
+key w 3000
+key space 300
+key w 3000
+key space 300
+shot /home/you/fb-kit/run/w3-walking.png
+key w 3000
+key space 300
+key w 3000
+key space 300
+key w 3000
+key space 300
+shot /home/you/fb-kit/run/w4-walking.png
+key w 3000
+key space 300
+key w 3000
+key space 300
+key w 3000
+key space 300
+shot /home/you/fb-kit/run/w5-walking.png
+key w 3000
+key space 300
+key w 3000
+key space 300
+key w 3000
+key space 300
+shot /home/you/fb-kit/run/w6-walking.png
+key w 3000
+key space 300
+key w 3000
+key space 300
+key w 3000
+key space 300
+shot /home/you/fb-kit/run/w7-walking.png
+key 4 3000
+key w 3000
+key space 300
+key w 3000
+key space 300
+key w 3000
+key space 300
+shot /home/you/fb-kit/run/x0-turned.png
+key w 3000
+key space 300
+key w 3000
+key space 300
+key w 3000
+key space 300
+shot /home/you/fb-kit/run/x1-turned.png
+key w 3000
+key space 300
+key w 3000
+key space 300
+key w 3000
+key space 300
+shot /home/you/fb-kit/run/x2-turned.png
+key w 3000
+key space 300
+key w 3000
+key space 300
+key w 3000
+key space 300
+shot /home/you/fb-kit/run/x3-turned.png
+key esc 200
+wait 600
+key 2 200
+key 2 200
+key enter 200
+wait 6000
+key esc 200
+wait 800
+key 2 200
+key 2 200
+key 2 200
+key enter 200
+wait 4000
+shot /home/you/fb-kit/run/q0-quit.png

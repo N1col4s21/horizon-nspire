@@ -54,6 +54,8 @@ pub mod living;
 pub mod llama;
 pub mod monster_brain;
 pub mod nautilus;
+#[cfg(feature = "nspire-slice")]
+pub mod nspire_pack;
 pub mod nav;
 pub mod nether;
 pub mod panda;

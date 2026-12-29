@@ -1,0 +1,34 @@
+# Mobs in view: open the "Mobs" save (put in by PRE: a dozen mobs placed in an arc ahead of the player), stand and watch, the CPU sampled (prof.txt).
+shot /home/you/fb-kit/run/v0-title.png
+key enter 200
+wait 2000
+shot /home/you/fb-kit/run/v1-list.png
+key enter 200
+wait 60000
+shot /home/you/fb-kit/run/v2-open.png
+profile /home/you/fb-kit/run/prof.txt
+wait 15000
+shot /home/you/fb-kit/run/v3-watch.png
+wait 15000
+shot /home/you/fb-kit/run/v4-watch.png
+key 4 300
+wait 15000
+shot /home/you/fb-kit/run/v5-left.png
+key 6 600
+wait 15000
+shot /home/you/fb-kit/run/v6-right.png
+profile off
+key esc 200
+wait 800
+key 2 200
+wait 300
+key 2 200
+wait 300
+key 2 200
+wait 300
+key 2 200
+wait 300
+key 2 200
+wait 300
+key enter 200
+wait 8000

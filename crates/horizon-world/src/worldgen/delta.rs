@@ -15,7 +15,7 @@ pub struct DeltaFeature {
     rim: BlockStateId,
     size: IntProvider,
     rim_size: IntProvider,
-    blocked: Arc<BTreeSet<BlockStateId>>,
+    blocked: Arc<crate::state_set::StateSet>,
     air: [BlockStateId; 3],
 }
 #[derive(Debug)]
@@ -72,7 +72,7 @@ impl DeltaFeature {
             .state(contents)
             .ok_or(DecodeError::Field("delta contents"))?
             .name;
-        let mut blocked = BTreeSet::new();
+        let mut blocked = crate::state_set::StateSet::new();
         for name in [
             "minecraft:bedrock",
             "minecraft:nether_bricks",

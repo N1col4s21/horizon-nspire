@@ -20,9 +20,9 @@ enum Node {
     Not(Box<RuleTest>),
     All(Vec<RuleTest>),
     Any(Vec<RuleTest>),
-    States(Arc<BTreeSet<BlockStateId>>),
+    States(Arc<crate::state_set::StateSet>),
     State(BlockStateId),
-    RandomStates(Arc<BTreeSet<BlockStateId>>, f32),
+    RandomStates(Arc<crate::state_set::StateSet>, f32),
     RandomState(BlockStateId, f32),
     Height(i32, i32),
     Phase(Box<MatterPhase>),
@@ -39,7 +39,7 @@ struct MatterPhase {
     /// Only for `SOLID`.
     can_occlude: Option<BoundBlockProperty>,
     /// Blocks.RAIL and Blocks.CHAIN (26.3's iron chain).
-    rail_or_chain: BTreeSet<BlockStateId>,
+    rail_or_chain: crate::state_set::StateSet,
 }
 #[derive(Clone, Copy, Debug)]
 enum Phase {
@@ -73,7 +73,7 @@ impl MatterPhase {
             ),
             _ => None,
         };
-        let mut rail_or_chain = BTreeSet::new();
+        let mut rail_or_chain = crate::state_set::StateSet::new();
         for name in ["minecraft:rail", "minecraft:iron_chain"] {
             rail_or_chain.extend(bindings.blocks.get(name).into_iter().flat_map(|s| s.iter()));
         }

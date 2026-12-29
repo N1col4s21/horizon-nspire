@@ -2,7 +2,9 @@
 //! Item-use and sneak multipliers come from the player's current state; this
 //! module does not implement sprint eligibility, poses or the input lifecycle.
 
+#[cfg(not(feature = "nspire-slice"))]
 use std::collections::HashSet;
+#[cfg(not(feature = "nspire-slice"))]
 use winit::keyboard::{KeyCode, ModifiersState};
 
 fn length(v: [f32; 2]) -> f32 {
@@ -73,6 +75,7 @@ fn square_movement(v: [f32; 2]) -> [f32; 2] {
 /// keyboard shortcut is held.
 /// - On macOS: Command (`super_key()`) + `Q`.
 /// - On Windows / Linux / other: Alt (`alt_key()`) + `F4`.
+#[cfg(not(feature = "nspire-slice"))]
 pub fn is_quit_shortcut_down(modifiers: ModifiersState, keys: &HashSet<KeyCode>) -> bool {
     if cfg!(target_os = "macos") {
         modifiers.super_key() && keys.contains(&KeyCode::KeyQ)
@@ -81,7 +84,7 @@ pub fn is_quit_shortcut_down(modifiers: ModifiersState, keys: &HashSet<KeyCode>)
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(feature = "nspire-slice")))]
 mod tests {
     use super::*;
 

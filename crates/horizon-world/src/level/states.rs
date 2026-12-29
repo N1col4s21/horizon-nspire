@@ -114,7 +114,7 @@ impl StateTable {
                 end += 1;
             }
             let count = (end - index) as u32;
-            let names: Vec<&String> = first.properties.keys().collect();
+            let names: Vec<&str> = first.properties.keys().map(|k| k.as_str()).collect();
             let mut slots = Vec::with_capacity(names.len());
             let mut stride = count;
             for name in &names {

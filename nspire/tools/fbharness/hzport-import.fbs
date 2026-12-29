@@ -1,0 +1,28 @@
+# An imported Java map (tools/dev/import.sh) opened from Select World, walked a little, saved and quit
+shot /home/you/fb-kit/run/i0-title.png
+key enter 200
+wait 2000
+shot /home/you/fb-kit/run/i1-select.png
+key enter 200
+wait 90000
+shot /home/you/fb-kit/run/i2-play.png
+key w 3000
+wait 3000
+key 6 800
+wait 3000
+shot /home/you/fb-kit/run/i3-walk.png
+wait 5000
+key esc 200
+wait 800
+key 2 200
+wait 300
+key 2 200
+wait 300
+key 2 200
+wait 300
+key 2 200
+wait 300
+key 2 200
+wait 300
+key enter 200
+wait 15000

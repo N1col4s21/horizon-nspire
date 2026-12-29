@@ -6,7 +6,14 @@
 use crate::{Result, items::Items};
 use horizon_world::{chunk::BlockState, registry::BlockRegistry};
 use serde_json::Value;
-use std::{collections::HashMap, fs, path::Path};
+use std::{
+    collections::{HashMap, HashSet},
+    fs,
+    path::Path,
+};
+
+/// The block tags a transformer's predicates read (`Items::block_tags`).
+pub type Tags = HashMap<String, HashSet<String>>;
 
 enum Predicate {
     Blocks(Vec<String>),
@@ -51,7 +58,7 @@ fn state_of(value: &Value, registry: &BlockRegistry) -> Option<BlockState> {
     let default = registry.default_state(name)?;
     let mut state = registry.state(default)?.clone();
     for (k, v) in value["properties"].as_object().into_iter().flatten() {
-        state.properties.insert(k.clone(), v.as_str()?.to_owned());
+        state.properties.insert(horizon_world::intern::Sym::new(k), horizon_world::intern::Sym::new(v.as_str()?));
     }
     Some(state)
 }
@@ -138,21 +145,19 @@ fn with_properties_of(
 }
 
 impl Predicate {
-    fn test(&self, items: &Items, around: &dyn Around) -> bool {
+    fn test(&self, tags: &Tags, around: &dyn Around) -> bool {
         match self {
             Self::Blocks(names) => {
                 let state = around.state([0, 0, 0]);
-                names.contains(&state.name)
+                names.iter().any(|n| n == state.name.as_str())
             }
             Self::Tag { tag, offset } => {
                 let state = around.state(*offset);
-                items
-                    .block_tags
-                    .get(tag)
-                    .is_some_and(|members| members.contains(&state.name))
+                tags.get(tag)
+                    .is_some_and(|members| members.iter().any(|m| m == state.name.as_str()))
             }
-            Self::AllOf(all) => all.iter().all(|p| p.test(items, around)),
-            Self::AnyOf(any) => any.iter().any(|p| p.test(items, around)),
+            Self::AllOf(all) => all.iter().all(|p| p.test(tags, around)),
+            Self::AnyOf(any) => any.iter().any(|p| p.test(tags, around)),
         }
     }
 }
@@ -160,18 +165,18 @@ impl Predicate {
 impl Provider {
     fn state(
         &self,
-        items: &Items,
+        tags: &Tags,
         registry: &BlockRegistry,
         around: &dyn Around,
     ) -> Option<BlockState> {
         match self {
             Self::Rules(rules) => rules
                 .iter()
-                .find(|(p, _)| p.test(items, around))
-                .and_then(|(_, then)| then.state(items, registry, around)),
+                .find(|(p, _)| p.test(tags, around))
+                .and_then(|(_, then)| then.state(tags, registry, around)),
             Self::State(state) => Some(state.clone()),
             Self::Copy(source) => {
-                let state = source.state(items, registry, around)?;
+                let state = source.state(tags, registry, around)?;
                 with_properties_of(registry, state, &around.state([0, 0, 0]))
             }
         }
@@ -181,7 +186,7 @@ impl Provider {
 impl Transformers {
     /// Reads `data/minecraft/block_transformer/*.json`.
     pub fn load(root: &Path, registry: &BlockRegistry) -> Result<Self> {
-        let mut transformers = HashMap::new();
+        let mut files = Vec::new();
         let dir = root.join("data/minecraft/block_transformer");
         if dir.exists() {
             for entry in fs::read_dir(&dir)?.flatten() {
@@ -189,7 +194,17 @@ impl Transformers {
                 let Some(stem) = path.file_stem().and_then(|s| s.to_str()) else {
                     continue;
                 };
-                let list: Value = serde_json::from_slice(&fs::read(&path)?)?;
+                files.push((stem.to_owned(), fs::read(&path)?));
+            }
+        }
+        Self::from_files(&files, registry)
+    }
+    /// [`Self::load`] over the files' contents: (file stem, JSON).
+    pub fn from_files(files: &[(String, Vec<u8>)], registry: &BlockRegistry) -> Result<Self> {
+        let mut transformers = HashMap::new();
+        {
+            for (stem, bytes) in files {
+                let list: Value = serde_json::from_slice(bytes)?;
                 let mut transforms = Vec::new();
                 for t in list.as_array().into_iter().flatten() {
                     let text = |k: &str, d: &str| t[k].as_str().unwrap_or(d).to_owned();
@@ -231,12 +246,23 @@ impl Transformers {
         face: &str,
         around: &dyn Around,
     ) -> Option<(usize, &'a Transform, BlockState)> {
+        self.apply_tags(&items.block_tags, registry, id, face, around)
+    }
+    /// [`Self::apply`] over the block tags alone (what it reads of the items).
+    pub fn apply_tags<'a>(
+        &'a self,
+        tags: &Tags,
+        registry: &BlockRegistry,
+        id: &str,
+        face: &str,
+        around: &dyn Around,
+    ) -> Option<(usize, &'a Transform, BlockState)> {
         self.transformers
             .get(id)?
             .iter()
             .enumerate()
             .filter(|(_, t)| !t.disallowed_faces.iter().any(|f| f == face))
-            .find_map(|(i, t)| Some((i, t, t.provider.state(items, registry, around)?)))
+            .find_map(|(i, t)| Some((i, t, t.provider.state(tags, registry, around)?)))
     }
 
     /// `HoneycombItem.getWaxed`: the waxed twin of a copper block, found from

@@ -502,10 +502,18 @@ impl Snapshot {
     }
 
     fn restore(self, registry: &BlockRegistry) -> io::Result<Behaviours> {
+        self.restore_with(registry, None)
+    }
+    /// `restore`, `fact_index` giving each state's row of `facts` (None: one row per state).
+    fn restore_with(self, registry: &BlockRegistry, fact_index: Option<Vec<u16>>) -> io::Result<Behaviours> {
+        crate::nspire::trace("restore: start");
         let mut table = StateTable::new(registry)?;
         let props = Props::resolve(&mut table);
         let named = Named::resolve(&table)?;
-        if self.facts.len() != table.state_count()
+        crate::nspire::trace("restore: state table, props, named");
+        let states = fact_index.as_ref().map_or(self.facts.len(), Vec::len);
+        if states != table.state_count()
+            || fact_index.as_ref().is_some_and(|index| index.iter().any(|&i| i as usize >= self.facts.len()))
             || self.blocks.len() != table.block_count()
             || self.shape_info.len() != self.shapes.len()
         {
@@ -517,10 +525,19 @@ impl Snapshot {
             .map(|(key, value)| (key, Arc::new(BlockSet(value))))
             .collect();
         let tags = Tags::resolve(&all_tags);
+        crate::nspire::trace("restore: tags");
+        // horizon-nspire: equal shapes (6,093 entries, 330 different) share
+        // one storage, as they do when resolved from the sources
+        let mut equal: HashMap<Vec<u8>, VoxelShape> = HashMap::new();
         let shapes = self
             .shapes
             .into_iter()
             .map(|wire| {
+                let key = postcard::to_allocvec(&wire).map_err(|e| invalid(e.to_string()))?;
+                if let Some(shape) = equal.get(&key) {
+                    return Ok(shape.clone());
+                }
+                let shape = (|| {
                 let shape = match wire.singleton {
                     1 => VoxelShape::block(),
                     2 => VoxelShape::empty(),
@@ -545,8 +562,13 @@ impl Snapshot {
                 shape
                     .with_discrete_bounds(wire.min, wire.max)
                     .map_err(|e| invalid(e.to_string()))
+                })()?;
+                equal.insert(key, shape.clone());
+                Ok(shape)
             })
             .collect::<io::Result<Vec<_>>>()?;
+        drop(equal);
+        crate::nspire::trace("restore: shapes");
         let shape_info = self
             .shape_info
             .into_iter()
@@ -582,6 +604,7 @@ impl Snapshot {
                 })
             })
             .collect::<io::Result<Vec<_>>>()?;
+        crate::nspire::trace("restore: facts");
         let f = self.fluid_tags;
         let fluid_tags = FluidTags {
             water: f[0],
@@ -639,6 +662,7 @@ impl Snapshot {
                 })
             })
             .collect::<io::Result<Vec<_>>>()?;
+        crate::nspire::trace("restore: blocks");
         let items = self
             .items
             .into_iter()
@@ -662,6 +686,7 @@ impl Snapshot {
                 ))
             })
             .collect::<io::Result<HashMap<_, _>>>()?;
+        crate::nspire::trace("restore: items");
         let liquid_blocks = FluidBlockBindings::new(registry)?;
         let mut dynamic = HashMap::new();
         for (id, fact) in facts.iter().enumerate() {
@@ -674,6 +699,7 @@ impl Snapshot {
                 }
             }
         }
+        crate::nspire::trace("restore: liquids + dynamic");
         let potted_by_content = super::potted_by_content(&blocks, &table);
         Ok(Behaviours {
             table,
@@ -681,7 +707,7 @@ impl Snapshot {
             named,
             tags,
             all_tags,
-            facts,
+            facts: super::super::fact_rows(facts, fact_index),
             shapes,
             shape_info,
             fluid_tags,
@@ -694,6 +720,80 @@ impl Snapshot {
             growth: Default::default(),
         })
     }
+}
+
+/// horizon-nspire: the resolved tables as the snapshot's postcard bytes, with
+/// no fingerprint (the calculator has none of the sources it hashes).
+/// The calculator's form of the snapshot: equal shapes and equal fact rows
+/// once (6,093 shapes are 330; 35,723 facts a few thousand), each state's
+/// facts by index.
+#[derive(Serialize, Deserialize)]
+struct NspireSnapshot {
+    snapshot: Snapshot,
+    fact_index: Vec<u16>,
+}
+pub(in crate::level) fn nspire_pack(behaviours: &Behaviours) -> io::Result<Vec<u8>> {
+    let mut snapshot = Snapshot::capture(behaviours);
+    let key = |v: &dyn erased::Ser| v.bytes();
+    // equal shapes: one entry, the facts' indices remapped
+    let mut shape_of: HashMap<Vec<u8>, i32> = HashMap::new();
+    let (mut shapes, mut shape_info, mut remap) = (Vec::new(), Vec::new(), Vec::new());
+    for (shape, info) in snapshot.shapes.drain(..).zip(snapshot.shape_info.drain(..)) {
+        let k = key(&shape);
+        let id = *shape_of.entry(k).or_insert_with(|| {
+            shapes.push(shape);
+            shape_info.push(info);
+            shapes.len() as i32 - 1
+        });
+        remap.push(id);
+    }
+    snapshot.shapes = shapes;
+    snapshot.shape_info = shape_info;
+    for fact in &mut snapshot.facts {
+        if fact.shape >= 0 {
+            fact.shape = remap[fact.shape as usize];
+        }
+    }
+    // equal fact rows: one entry, each state's by index
+    let mut row_of: HashMap<Vec<u8>, u16> = HashMap::new();
+    let (mut rows, mut fact_index) = (Vec::new(), Vec::new());
+    for fact in snapshot.facts.drain(..) {
+        let k = key(&fact);
+        let n = rows.len();
+        let id = *row_of.entry(k).or_insert_with(|| {
+            rows.push(fact);
+            n as u16
+        });
+        fact_index.push(id);
+    }
+    if rows.len() > u16::MAX as usize {
+        return Err(invalid("too many distinct block facts"));
+    }
+    snapshot.facts = rows;
+    postcard::to_allocvec(&NspireSnapshot { snapshot, fact_index }).map_err(|e| invalid(e.to_string()))
+}
+/// Serialized bytes as a map key.
+mod erased {
+    pub trait Ser {
+        fn bytes(&self) -> Vec<u8>;
+    }
+    impl<T: serde::Serialize> Ser for T {
+        fn bytes(&self) -> Vec<u8> {
+            postcard::to_allocvec(self).unwrap_or_default()
+        }
+    }
+}
+/// `nspire_unpack` decoding straight from `r` (no buffer the size of the tables).
+pub(in crate::level) fn nspire_unpack_from(r: impl io::Read, registry: &BlockRegistry) -> io::Result<Behaviours> {
+    let mut scratch = vec![0u8; 4096];
+    let (packed, _): (NspireSnapshot, _) =
+        postcard::from_io((r, &mut scratch[..])).map_err(|e| invalid(e.to_string()))?;
+    drop(scratch);
+    packed.snapshot.restore_with(registry, Some(packed.fact_index))
+}
+pub(in crate::level) fn nspire_unpack(bytes: &[u8], registry: &BlockRegistry) -> io::Result<Behaviours> {
+    let packed: NspireSnapshot = postcard::from_bytes(bytes).map_err(|e| invalid(e.to_string()))?;
+    packed.snapshot.restore_with(registry, Some(packed.fact_index))
 }
 
 pub(super) fn load(registry: &BlockRegistry, root: &Path) -> Option<Behaviours> {

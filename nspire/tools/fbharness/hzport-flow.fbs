@@ -1,0 +1,32 @@
+# Horizon's flow: title, Singleplayer, the world, walk, pause, Save and Quit, title, Quit Game.
+shot /home/you/fb-kit/run/f0-title.png
+key 2 200
+wait 400
+shot /home/you/fb-kit/run/f1-title-focus.png
+key 8 200
+key enter 200
+wait 3000
+shot /home/you/fb-kit/run/f2-loading.png
+wait 75000
+shot /home/you/fb-kit/run/f3-game.png
+key w 1500
+wait 300
+shot /home/you/fb-kit/run/f4-walked.png
+key esc 200
+wait 600
+shot /home/you/fb-kit/run/f5-pause.png
+key 2 200
+key enter 200
+wait 800
+shot /home/you/fb-kit/run/f6-options.png
+key esc 200
+wait 400
+key 2 200
+key 2 200
+key enter 200
+wait 4000
+shot /home/you/fb-kit/run/f7-title-again.png
+key 2 200
+key 2 200
+key enter 200
+wait 2000

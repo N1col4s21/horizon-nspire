@@ -1074,10 +1074,29 @@ pub fn halloween_date(month: u32, day: u32) -> bool {
 }
 
 /// `SpecialDates.isHalloween` from the local calendar.
+#[cfg(not(feature = "nspire-slice"))]
 pub fn is_halloween() -> bool {
     use chrono::Datelike;
     let today = chrono::Local::now();
     halloween_date(today.month(), today.day())
+}
+/// `SpecialDates.isHalloween` from the calculator's clock (its RTC keeps local
+/// time; chrono has no time zones there): the civil date of the days since 1970.
+#[cfg(feature = "nspire-slice")]
+pub fn is_halloween() -> bool {
+    let secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs() as i64);
+    // Howard Hinnant's civil_from_days
+    let z = secs.div_euclid(86_400) + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = (doy - (153 * mp + 2) / 5 + 1) as u32;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
+    halloween_date(month, day)
 }
 
 /// `Zombie` / `AbstractSkeleton` halloween pumpkin: 25% of empty heads, 10%

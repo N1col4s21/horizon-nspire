@@ -1,0 +1,100 @@
+# Particles: as hzport-speed.fbs, then looking down and breaking blocks with shots right after; the pause's Options; quit.
+key 2 200
+key enter 200
+wait 1500
+key 2 200
+key 2 200
+key 4 200
+key 4 200
+key 4 200
+wait 500
+key esc 200
+wait 1500
+key enter 200
+wait 1500
+key enter 200
+wait 1500
+key 2 200
+key 2 200
+key 2 200
+key del 200
+key del 200
+key del 200
+key del 200
+key del 200
+key del 200
+key del 200
+key del 200
+key del 200
+type Trees
+wait 500
+key tab 200
+key enter 200
+key enter 200
+wait 500
+key 2 200
+key 2 200
+key 2 200
+key 2 200
+key 2 200
+key 2 200
+key enter 200
+wait 500
+key 2 200
+key 2 200
+type 12345
+wait 300
+shot /home/you/fb-kit/run/tB-seed.png
+key tab 200
+wait 300
+shot /home/you/fb-kit/run/tC-create.png
+key enter 200
+wait 60000
+shot /home/you/fb-kit/run/g0-making.png
+wait 60000
+shot /home/you/fb-kit/run/g1-making.png
+wait 60000
+shot /home/you/fb-kit/run/g2-making.png
+wait 60000
+shot /home/you/fb-kit/run/g3-making.png
+shot /home/you/fb-kit/run/m0-start.png
+key 2 1500
+shot /home/you/fb-kit/run/c0-aim.png
+key 7 150
+shot /home/you/fb-kit/run/c1-crumbs.png
+wait 500
+key 7 150
+shot /home/you/fb-kit/run/c2-crumbs.png
+wait 500
+key 7 150
+shot /home/you/fb-kit/run/c3-crumbs.png
+wait 500
+key 7 150
+shot /home/you/fb-kit/run/c4-crumbs.png
+wait 500
+key 7 150
+shot /home/you/fb-kit/run/c5-crumbs.png
+wait 500
+key 7 150
+shot /home/you/fb-kit/run/c6-crumbs.png
+wait 500
+wait 3000
+shot /home/you/fb-kit/run/c7-after.png
+key esc 200
+wait 600
+key 2 200
+key enter 200
+wait 1000
+shot /home/you/fb-kit/run/o1-options.png
+key esc 200
+wait 600
+key 2 200
+key 2 200
+key enter 200
+wait 6000
+key esc 200
+wait 800
+key 2 200
+key 2 200
+key enter 200
+wait 4000

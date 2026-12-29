@@ -24,6 +24,19 @@ pub struct FrameBlend {
     pub millis: u32,
 }
 impl SpriteAnimation {
+    /// horizon-nspire: to and from a pack (horizon_core::pack).
+    pub fn nspire_pack(&self, w: &mut horizon_core::pack::Writer) {
+        w.u32(self.layer);
+        w.seq(&self.frames, |w, f| w.raw(f));
+        self.clip.nspire_pack(w);
+    }
+    pub fn nspire_unpack(r: &mut horizon_core::pack::Reader) -> horizon_core::pack::Result<Self> {
+        Ok(Self {
+            layer: r.u32()?,
+            frames: Arc::new(r.seq(|r| Ok(r.raw()?.to_vec()))?),
+            clip: Arc::new(AnimationClip::nspire_unpack(r)?),
+        })
+    }
     pub fn frame(&self, tick: u64) -> usize {
         self.clip.sample(tick).frame as usize
     }
@@ -165,6 +178,17 @@ impl Sprites {
     /// size, but neither their pixels nor the animations' frames.
     pub fn finish_without_pixels(&mut self) {
         self.lay_out(false);
+    }
+    /// horizon-nspire: the layers and their size, and the animations at their
+    /// textures' own resolution, but no layer array (64px RGBA, ~20 MiB): the
+    /// calculator's renderer keeps its own 16px copy of the sprites.
+    pub fn finish_layers_only(&mut self) {
+        let animations = std::mem::take(&mut self.animations);
+        self.lay_out(false);
+        self.animations = animations;
+        for animation in &mut self.animations {
+            animation.frames = self.native[animation.layer as usize].1.clone();
+        }
     }
     fn lay_out(&mut self, pixels: bool) {
         let layers = self.native.len().max(1) as u64;

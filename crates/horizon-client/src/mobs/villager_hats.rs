@@ -45,6 +45,37 @@ impl VillagerHats {
         Self(hats)
     }
 
+    /// horizon-nspire: the table in a pack (`MobData::nspire_pack`).
+    #[cfg(feature = "nspire-slice")]
+    pub fn nspire_pack(&self, w: &mut horizon_core::pack::Writer) {
+        let mut hats: Vec<_> = self.0.iter().collect();
+        hats.sort_by(|a, b| a.0.cmp(b.0));
+        w.len(hats.len());
+        for (k, h) in hats {
+            w.str(k);
+            w.u8(match h {
+                Hat::None => 0,
+                Hat::Partial => 1,
+                Hat::Full => 2,
+            });
+        }
+    }
+    #[cfg(feature = "nspire-slice")]
+    pub fn nspire_unpack(r: &mut horizon_core::pack::Reader) -> crate::Result<Self> {
+        let n = r.len()?;
+        let mut hats = HashMap::with_capacity(n);
+        for _ in 0..n {
+            let k = r.str()?;
+            let hat = match r.u8()? {
+                1 => Hat::Partial,
+                2 => Hat::Full,
+                _ => Hat::None,
+            };
+            hats.insert(k, hat);
+        }
+        Ok(Self(hats))
+    }
+
     pub fn apply(&self, folder: &str, variant: &str, profession: &str, poses: &mut Poses) {
         let hat = |group, name| {
             self.0

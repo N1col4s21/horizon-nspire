@@ -605,6 +605,85 @@ fn entity_spec(tags: &HashMap<String, HashSet<String>>, spec: &str) -> HashSet<S
         None => HashSet::from([spec.to_owned()]),
     }
 }
+impl ItemInfo {
+    /// horizon-nspire: an item known only by its id and durability (the
+    /// enchanting table's and anvil's `Items`).
+    pub fn nspire_minimal(id: &str, max_damage: u32) -> Self {
+        Self {
+            fire_resistant: false,
+            id: Arc::from(id),
+            max_stack: if max_damage > 0 { 1 } else { 64 },
+            max_damage,
+            block: None,
+            tool: Vec::new(),
+            tool_default_speed: 1.0,
+            tool_damage_per_block: None,
+            can_destroy_blocks_in_creative: true,
+            food: None,
+            can_always_eat: false,
+            consumable: None,
+            use_remainder: None,
+            use_cooldown: None,
+            model: String::new(),
+            attack_damage: 0.0,
+            attack_speed: 0.0,
+            fuel: None,
+            brewing_fuel: None,
+            compostable: None,
+            remainder: None,
+            equip_slot: None,
+            equip_asset: None,
+            modifiers: Vec::new(),
+            blocks_attacks: None,
+            disable_blocking_seconds: 0.0,
+            weapon_damage: None,
+            use_speed: 1.0,
+            can_sprint: true,
+            interact_vibrations: true,
+            glider: false,
+            swappable: false,
+            equip_dispensable: false,
+            equip_damage_on_hurt: false,
+            equip_allowed: None,
+            equip_sound: None,
+            jukebox_song: None,
+            crafting_remainder: None,
+            dye: None,
+            cushion_color: None,
+            block_transformer: None,
+            bundle: false,
+            components: Vec::new(),
+            custom_components: Default::default(),
+        }
+    }
+}
+impl Items {
+    /// horizon-nspire: the item table the enchanting table and anvil read
+    /// (`Enchantments::select`, `stations::anvil_result`): item tags, the
+    /// damageable items' durability and the enchantments, nothing else.
+    pub fn nspire_minimal(
+        item_tags: HashMap<String, HashSet<String>>,
+        max_damage: &[(String, u32)],
+        enchantments: Arc<crate::enchant::Enchantments>,
+    ) -> Self {
+        let items: HashMap<Arc<str>, ItemInfo> = max_damage
+            .iter()
+            .map(|(id, d)| (Arc::<str>::from(id.as_str()), ItemInfo::nspire_minimal(id, *d)))
+            .collect();
+        Self {
+            order: items.keys().cloned().collect(),
+            registry_order: Vec::new(),
+            items,
+            block_tags: HashMap::new(),
+            item_tags,
+            item_tag_order: HashMap::new(),
+            loot: Arc::new(HashMap::new()),
+            songs: HashMap::new(),
+            instruments: HashMap::new(),
+            enchantments,
+        }
+    }
+}
 impl Items {
     pub fn resists_fire(&self, stack: &ItemStack, source: &str) -> bool {
         if let Some(data) = stack.data()
@@ -1033,6 +1112,15 @@ impl Items {
         }
         false
     }
+    /// nspire: the loot tables (packed a table at a time on the PC).
+    pub fn nspire_loot(&self) -> &HashMap<String, Value> {
+        &self.loot
+    }
+    /// nspire: the loot tables this item table rolls (the one a broken
+    /// block needs, read when it breaks).
+    pub fn nspire_set_loot(&mut self, loot: HashMap<String, Value>) {
+        self.loot = Arc::new(loot);
+    }
     /// Whether a loot table (`minecraft:blocks/stone`, ...) exists.
     pub fn has_loot_table(&self, id: &str) -> bool {
         self.loot.contains_key(id)
@@ -1043,7 +1131,7 @@ impl Items {
         table: &Value,
         random: &mut R,
     ) -> Vec<ItemStack> {
-        let empty = BTreeMap::new();
+        let empty = horizon_world::intern::Props::new();
         let ctx = LootContext {
             items: self,
             block: "",
@@ -1236,7 +1324,7 @@ impl Items {
         let Some(table) = self.loot.get(id) else {
             return vec![];
         };
-        let empty = BTreeMap::new();
+        let empty = horizon_world::intern::Props::new();
         let ctx = LootContext {
             items: self,
             block: "",
@@ -1295,7 +1383,7 @@ impl Items {
         let Some(table) = self.loot.get(id) else {
             return vec![];
         };
-        let empty = BTreeMap::new();
+        let empty = horizon_world::intern::Props::new();
         let ctx = LootContext {
             items: self,
             block: "",
@@ -1318,7 +1406,7 @@ impl Items {
         let Some(table) = self.loot.get(&format!("minecraft:entities/{name}")) else {
             return vec![];
         };
-        let empty = BTreeMap::new();
+        let empty = horizon_world::intern::Props::new();
         let ctx = LootContext {
             items: self,
             block: "",
@@ -1365,7 +1453,7 @@ impl LootContext<'_> {
 struct LootContext<'a> {
     items: &'a Items,
     block: &'a str,
-    properties: &'a BTreeMap<String, String>,
+    properties: &'a horizon_world::intern::Props,
     held: Option<&'a ItemStack>,
     killed_by_player: bool,
     /// `LootContextParams.EXPLOSION_RADIUS`: an explosion that decays drops.
@@ -1477,7 +1565,7 @@ impl LootContext<'_> {
                         .flatten()
                         .chain(c["properties"].as_object().into_iter().flatten())
                         .all(|(k, v)| {
-                            let have = self.properties.get(k).map(String::as_str);
+                            let have = self.properties.get(k).map(|v| v.as_str());
                             match v {
                                 Value::String(s) => have == Some(s.as_str()),
                                 Value::Object(r) => {
@@ -2097,7 +2185,7 @@ mod tests {
     fn ctx<'a>(
         items: &'a Items,
         held: Option<&'a ItemStack>,
-        props: &'a BTreeMap<String, String>,
+        props: &'a horizon_world::intern::Props,
         block: &'a str,
     ) -> LootContext<'a> {
         LootContext {

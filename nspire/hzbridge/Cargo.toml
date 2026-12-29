@@ -1,0 +1,16 @@
+[package]
+name = "hzbridge"
+version = "0.1.0"
+edition = "2024"
+description = "Laptop side of Horizon multiplayer on the TI-Nspire: joins a Minecraft 26.3 server and feeds the calculator over USB"
+
+[dependencies]
+horizon-protocol = { path = "../../crates/horizon-protocol" }
+miniz_oxide = "0.8"
+nusb = "0.1"
+futures-lite = "2"
+serde_json = "1"
+
+[profile.release]
+opt-level = 3
+debug = false

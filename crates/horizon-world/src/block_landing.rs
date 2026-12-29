@@ -174,7 +174,7 @@ impl BlockLandingRegistry {
             let id = BlockStateId(index as u32);
             let state = registry.state(id).unwrap();
             let definition = definitions
-                .get(&state.name)
+                .get(state.name.as_str())
                 .ok_or_else(|| invalid("missing landing definition"))?;
             let rule = match &definition.fall {
                 FallDefinition::Default => Rule::Default,
@@ -189,8 +189,8 @@ impl BlockLandingRegistry {
                     let direction = state
                         .properties
                         .get("vertical_direction")
-                        .map(String::as_str);
-                    let thickness = state.properties.get("thickness").map(String::as_str);
+                        .map(|v| v.as_str());
+                    let thickness = state.properties.get("thickness").map(|v| v.as_str());
                     if !matches!(direction, Some("up" | "down"))
                         || !matches!(
                             thickness,
@@ -222,7 +222,7 @@ impl BlockLandingRegistry {
                     } else {
                         let mut next = state.clone();
                         next.properties
-                            .insert("eggs".into(), (eggs - 1).to_string());
+                            .insert("eggs".into(), (eggs - 1).to_string().into());
                         Some(
                             registry
                                 .id(&next)

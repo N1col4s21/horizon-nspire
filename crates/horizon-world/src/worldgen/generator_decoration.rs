@@ -62,7 +62,9 @@ pub(super) struct Decoration {
     plan: FeatureDecorationPlan,
     names: Vec<String>,
     /// Executable roots by identity, or why the root cannot be executed.
-    features: Vec<Result<PlacedFeatureDefinition, String>>,
+    /// horizon-nspire: decoded on first use, so only the features of the
+    /// biomes a world has are decoded (all of them held 5 MB).
+    features: Vec<std::sync::OnceLock<Result<PlacedFeatureDefinition, String>>>,
     /// Placed features of each biome's generation settings, by BiomeId.
     biome_features: Vec<BTreeSet<FeatureIdentity>>,
     bindings: FeatureBlockBindings<'static>,
@@ -131,12 +133,14 @@ impl Decoration {
             return Ok(None);
         };
         let registry = data.registry();
+        crate::nspire::trace("deco: start");
         let mut feature_tags = TagDefinitions::default();
         for (name, json) in &resources.feature_tags {
             feature_tags.apply_json(name, "vanilla", json)?;
         }
         let catalog =
             FeatureCatalog::from_resources(&resources.features, &resources.placed, &feature_tags)?;
+        crate::nspire::trace("deco: catalog");
         let biomes = Arc::new(BiomePredicateBindings::new(
             &data
                 .biome_names()
@@ -174,6 +178,7 @@ impl Decoration {
                     )?,
                 )?;
         }
+        crate::nspire::trace("deco: bindings");
         let tags = feature_tags
             .build(|name, _| resources.placed.contains_key(name).then(|| name.to_owned()))
             .map_err(|e| resource(format!("feature tags: {e:?}")))?
@@ -185,11 +190,7 @@ impl Decoration {
             *ids.entry(name.to_owned()).or_insert_with(|| {
                 let id = FeatureIdentity(names.len() as u32);
                 names.push(name.to_owned());
-                features.push(
-                    catalog
-                        .placed_feature_with_blocks(&Value::from(name).to_string(), &bindings)
-                        .map_err(|e| e.to_string()),
-                );
+                features.push(std::sync::OnceLock::new());
                 id
             })
         };
@@ -231,6 +232,7 @@ impl Decoration {
             }
             plan.push((id, steps));
         }
+        crate::nspire::trace("deco: features decoded");
         let plan = FeatureDecorationPlan::new(plan).map_err(|e| resource(e.to_string()))?;
         let weather = BiomeWeatherBindings::new(&bindings).ok();
         let states = |names: &[&str]| -> Vec<BlockStateId> {
@@ -255,6 +257,14 @@ impl Decoration {
             named: std::sync::Mutex::new(HashMap::new()),
             top_layers: Vec::new(),
         }))
+    }
+    /// The executable root `id`, or why it cannot be executed.
+    fn feature(&self, id: usize) -> &Result<PlacedFeatureDefinition, String> {
+        self.features[id].get_or_init(|| {
+            self.catalog
+                .placed_feature_with_blocks(&Value::from(self.names[id].as_str()).to_string(), &self.bindings)
+                .map_err(|e| e.to_string())
+        })
     }
     fn named_feature(&self, name: &str) -> Option<Arc<PlacedFeatureDefinition>> {
         let mut named = self.named.lock().unwrap();
@@ -287,7 +297,7 @@ impl Decoration {
         let Some((identity, index, step)) = self.seed("minecraft:end_island_decorated") else {
             return Vec::new();
         };
-        let Ok(feature) = &self.features[identity as usize] else {
+        let Ok(feature) = self.feature(identity as usize) else {
             return Vec::new();
         };
         let blocks = self.blocks;
@@ -320,10 +330,8 @@ impl Decoration {
     }
     /// Placed-feature roots that cannot run, with their decode errors.
     pub(super) fn unsupported(&self) -> Vec<(String, String)> {
-        self.names
-            .iter()
-            .zip(&self.features)
-            .filter_map(|(name, feature)| feature.as_ref().err().map(|e| (name.clone(), e.clone())))
+        (0..self.names.len())
+            .filter_map(|i| self.feature(i).as_ref().err().map(|e| (self.names[i].clone(), e.clone())))
             .collect()
     }
     #[allow(clippy::too_many_arguments)]
@@ -471,7 +479,7 @@ impl Decoration {
                 if structures_only {
                     return Ok(false);
                 }
-                let Ok(feature) = &self.features[id.0 as usize] else {
+                let Ok(feature) = self.feature(id.0 as usize) else {
                     stats.unsupported += 1;
                     stats.skipped.insert(self.names[id.0 as usize].clone());
                     return Ok(false);

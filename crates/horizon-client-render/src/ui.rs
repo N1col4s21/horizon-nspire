@@ -1195,6 +1195,7 @@ impl EditBox {
         }
     }
     /// Keyboard editing shared by every text field. Returns true if handled.
+    #[cfg(not(feature = "nspire-slice"))]
     pub fn key(&mut self, key: winit::keyboard::KeyCode, ctrl: bool, shift: bool) -> bool {
         use winit::keyboard::KeyCode as K;
         match key {

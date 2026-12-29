@@ -123,7 +123,7 @@ impl<'r> PistonBlockBindings<'r> {
                         .insert("facing".into(), DIRECTION_NAMES[direction].into());
                     state
                         .properties
-                        .insert("short".into(), (short != 0).to_string());
+                        .insert("short".into(), (short != 0).to_string().into());
                     *id = registry
                         .id(&state)
                         .ok_or_else(|| invalid("missing piston head variant"))?;

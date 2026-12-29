@@ -81,8 +81,11 @@ impl<'r> CachedBlockSupportRegistry<'r> {
         if table.get("Kind") != Some(&Tag::String("block_support".into())) {
             return Err(invalid("wrong cached support data kind"));
         }
-        let registry = table.registry();
-        let shapes = CachedCollisionRegistry::from_table(table)?;
+        Self::from_shapes(CachedCollisionRegistry::from_table(table)?)
+    }
+    /// The support flags of each state's cached support shape.
+    pub fn from_shapes(shapes: CachedCollisionRegistry<'r>) -> io::Result<Self> {
+        let registry = shapes.registry();
         let mut cache = HashMap::new();
         let mut states = Vec::with_capacity(registry.len());
         for id in 0..registry.len() {
@@ -177,8 +180,28 @@ impl<'r> BlockSupportRegistry<'r> {
         Self::from_table(BlockTable::check(tag, registry, "support")?)
     }
     pub fn from_table(table: BlockTable<'_, 'r>) -> io::Result<Self> {
-        let registry = table.registry();
-        let cached = CachedBlockSupportRegistry::from_table(table)?;
+        Self::from_cached(CachedBlockSupportRegistry::from_table(table)?)
+    }
+    /// horizon-nspire: the support shapes of cached-support.nbt, for the
+    /// calculator, which can't parse the file.
+    pub fn nspire_pack_table(table: BlockTable<'_, 'r>, w: &mut horizon_core::pack::Writer) -> io::Result<()> {
+        if table.get("Kind") != Some(&Tag::String("block_support".into())) {
+            return Err(invalid("wrong cached support data kind"));
+        }
+        CachedCollisionRegistry::from_table(table)?.nspire_pack(w);
+        Ok(())
+    }
+    pub fn nspire_unpack(
+        r: &mut horizon_core::pack::Reader,
+        registry: &'r BlockRegistry,
+    ) -> horizon_core::pack::Result<Self> {
+        let shapes = CachedCollisionRegistry::nspire_unpack(r, registry)?;
+        CachedBlockSupportRegistry::from_shapes(shapes)
+            .and_then(Self::from_cached)
+            .map_err(|e| horizon_core::pack::PackError(e.to_string()))
+    }
+    fn from_cached(cached: CachedBlockSupportRegistry<'r>) -> io::Result<Self> {
+        let registry = cached.registry();
         let mut dynamic = HashMap::new();
         for id in 0..registry.len() {
             let id = BlockStateId(id as u32);

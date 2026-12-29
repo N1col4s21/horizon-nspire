@@ -289,7 +289,7 @@ pub enum Processor {
     Nop,
     BlockIgnore(BTreeSet<String>),
     BlockRot {
-        rottable: Option<Arc<BTreeSet<BlockStateId>>>,
+        rottable: Option<Arc<crate::state_set::StateSet>>,
         integrity: f32,
     },
     Gravity {
@@ -297,7 +297,7 @@ pub enum Processor {
         offset: i32,
     },
     Rule(Vec<Rule>),
-    Protected(Arc<BTreeSet<BlockStateId>>),
+    Protected(Arc<crate::state_set::StateSet>),
     Capped {
         delegate: Box<Processor>,
         limit: IntProvider,
@@ -674,13 +674,13 @@ impl SpawnerMobs {
 fn holder_set(
     value: &Value,
     bindings: &FeatureBlockBindings<'_>,
-) -> Result<Arc<BTreeSet<BlockStateId>>, DecodeError> {
+) -> Result<Arc<crate::state_set::StateSet>, DecodeError> {
     let names: Vec<&str> = match value {
         Value::String(s) => vec![s.as_str()],
         Value::Array(a) => a.iter().filter_map(Value::as_str).collect(),
         _ => return Err(DecodeError::Field("block holder set")),
     };
-    let mut out = BTreeSet::new();
+    let mut out = crate::state_set::StateSet::new();
     for name in names {
         if let Some(tag) = name.strip_prefix('#') {
             let tag = super::super::tags::identifier(tag)?;
@@ -752,7 +752,7 @@ impl Processor {
                     .as_array()
                     .ok_or(DecodeError::Field("block_ignore blocks"))?
                     .iter()
-                    .map(|b| state(b).map(|id| resources.registry.state(id).unwrap().name.clone()))
+                    .map(|b| state(b).map(|id| resources.registry.state(id).unwrap().name.to_string()))
                     .collect::<Result<_, _>>()?,
             ),
             "minecraft:block_rot" => Self::BlockRot {

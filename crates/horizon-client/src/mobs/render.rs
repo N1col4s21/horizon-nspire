@@ -930,7 +930,11 @@ fn humanoid_armor(m: &Mob, v: &mut Vec<Layer>) {
             "turtle" => "turtle_scute",
             other => other,
         };
-        let folder = if layer == "leggings" {
+        // EquipmentClientInfo.LayerType: a baby's armour model (`zombie_baby#...`)
+        // takes the equipment's HUMANOID_BABY layer, every slot of it
+        let folder = if base.ends_with("_baby") {
+            "humanoid_baby"
+        } else if layer == "leggings" {
             "humanoid_leggings"
         } else {
             "humanoid"

@@ -3,6 +3,7 @@
 //! `isCopy`, `isPaste` and `isCut`, `StringUtil.filterText` and
 //! `ChatFormatting.stripFormatting`.
 
+#[cfg(not(feature = "nspire-slice"))]
 use winit::keyboard::{Key, KeyCode, PhysicalKey};
 
 /// A text-editing shortcut (`InputWithModifiers.isSelectAll`, `isCopy`,
@@ -18,6 +19,7 @@ pub enum EditShortcut {
 /// The letter a key stands for in shortcuts (`KeyEvent.shortcutKey`, SDL's
 /// keycode): the layout's letter, or the key's US-layout letter when the
 /// layout's is not a Latin one (SDL's default `latin_letters` keycode option).
+#[cfg(not(feature = "nspire-slice"))]
 pub fn shortcut_letter(logical: &Key, physical: PhysicalKey) -> Option<char> {
     if let Key::Character(s) = logical {
         let mut chars = s.chars();
@@ -124,12 +126,14 @@ pub trait Clipboard {
 /// without it. When no system clipboard can be reached, text copied in the
 /// game can still be pasted in the game.
 #[derive(Default)]
+#[cfg(not(feature = "nspire-slice"))]
 pub struct SystemClipboard {
     system: Option<arboard::Clipboard>,
     /// The text Horizon last copied (`horizon-ctl status`).
     copied: Option<String>,
 }
 
+#[cfg(not(feature = "nspire-slice"))]
 impl SystemClipboard {
     /// The text last copied by the game.
     pub fn copied(&self) -> Option<&str> {
@@ -143,6 +147,7 @@ impl SystemClipboard {
     }
 }
 
+#[cfg(not(feature = "nspire-slice"))]
 impl Clipboard for SystemClipboard {
     fn get(&mut self) -> String {
         let Some(system) = self.system() else {

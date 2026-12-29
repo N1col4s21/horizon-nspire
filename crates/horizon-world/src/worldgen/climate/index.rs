@@ -225,14 +225,15 @@ impl<T> ClimateIndex<T> {
         if !(2..=32).contains(&branching) {
             return Err(IndexError::InvalidBranching);
         }
-        let mut nodes: Vec<_> = entries
-            .iter()
-            .enumerate()
-            .map(|(id, (point, _))| Node {
-                space: point.parameter_space(),
-                children: Children::Leaf(id),
-            })
-            .collect();
+        // Room for the branches too (one per ~branching-1 leaves, an eighth
+        // is ample): collected to the leaves' size exactly, the first branch
+        // pushed doubled the whole list, ~2 MB in one block the calculator's
+        // fragmented heap could not give.
+        let mut nodes: Vec<Node> = Vec::with_capacity(entries.len() + entries.len() / 8 + 64);
+        nodes.extend(entries.iter().enumerate().map(|(id, (point, _))| Node {
+            space: point.parameter_space(),
+            children: Children::Leaf(id),
+        }));
         let children = (0..nodes.len()).collect();
         let root = build(&mut nodes, children, branching)?;
         let mut order = vec![root];

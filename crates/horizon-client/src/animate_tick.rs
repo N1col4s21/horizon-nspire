@@ -305,33 +305,143 @@ fn candle_offsets(count: u8) -> &'static [[f64; 3]] {
 /// (a dedicated server): every lookup finds nothing to animate.
 #[derive(Default)]
 pub struct AnimateTables {
-    kinds: Vec<Animate>,
-    impermeable: Vec<bool>,
-    power_provider: Vec<bool>,
-    power_transmitter: Vec<bool>,
+    /// horizon-nspire: each state's behaviour as an index into its distinct
+    /// rows (a few hundred of 35,723), behind `kind`.
+    kind_rows: Vec<Animate>,
+    kind_of: Vec<u16>,
+    impermeable: StateBits,
+    power_provider: StateBits,
+    power_transmitter: StateBits,
     /// `#triggers_ambient_dried_ghast_block_sounds` (soul sand, soul soil).
-    dried_ghast_sounds: Vec<bool>,
+    dried_ghast_sounds: StateBits,
     /// `#triggers_ambient_desert_sand_block_sounds` (sand, red sand).
-    desert_sand_sounds: Vec<bool>,
+    desert_sand_sounds: StateBits,
     /// `#required_for_poplar_leaf_ambience` (overworld natural logs).
-    poplar_leaf_logs: Vec<bool>,
+    poplar_leaf_logs: StateBits,
     /// `#triggers_ambient_desert_dry_vegetation_block_sounds`.
-    desert_dry_vegetation_sounds: Vec<bool>,
-    terracotta: Vec<bool>,
-    pale_oak_logs: Vec<bool>,
+    desert_dry_vegetation_sounds: StateBits,
+    terracotta: StateBits,
+    pale_oak_logs: StateBits,
     /// `FireBlock.canBurn`: states with ignite odds above zero (none waterlogged).
-    burnable: Vec<bool>,
+    burnable: StateBits,
     /// Biome id -> ambient particles and probabilities (`minecraft:visual/ambient_particles`).
     ambient: Vec<Vec<(T, f32)>>,
     /// Per state: 1 for a pointed dripstone, 2 for one whose tip points down.
     dripstone: Vec<u8>,
 }
+/// horizon-nspire: a flag per state as bits, read like the `Vec<bool>` it
+/// replaces (`get(state)`).
+#[derive(Clone, Default)]
+pub struct StateBits {
+    words: Vec<u64>,
+    len: usize,
+}
+impl StateBits {
+    pub fn get(&self, i: usize) -> Option<&'static bool> {
+        (i < self.len).then(|| if self.words[i >> 6] >> (i & 63) & 1 != 0 { &true } else { &false })
+    }
+    fn nspire_pack(&self, w: &mut horizon_core::pack::Writer) {
+        w.u32(self.len as u32);
+        w.seq(&self.words, |w, v| w.u64(*v));
+    }
+    fn nspire_unpack(r: &mut horizon_core::pack::Reader) -> horizon_core::pack::Result<Self> {
+        let len = r.u32()? as usize;
+        Ok(Self { len, words: r.seq(|r| r.u64())? })
+    }
+}
+impl From<Vec<bool>> for StateBits {
+    fn from(v: Vec<bool>) -> Self {
+        let mut words = vec![0u64; v.len().div_ceil(64)];
+        for (i, b) in v.iter().enumerate() {
+            if *b {
+                words[i >> 6] |= 1 << (i & 63);
+            }
+        }
+        Self { words, len: v.len() }
+    }
+}
+
 impl AnimateTables {
+    /// horizon-nspire: the tables to a pack (the calculator can't read the
+    /// tag bundle and the biome files in reasonable time): each distinct
+    /// behaviour by a state that has it (classified again on unpacking).
+    pub fn nspire_pack(&self, w: &mut horizon_core::pack::Writer) {
+        w.tag("animate-tables");
+        let reps: Vec<u32> = (0..self.kind_rows.len())
+            .map(|row| self.kind_of.iter().position(|&k| usize::from(k) == row).unwrap_or(0) as u32)
+            .collect();
+        w.seq(&reps, |w, v| w.u32(*v));
+        w.seq(&self.kind_of, |w, v| w.u16(*v));
+        for bits in [
+            &self.impermeable,
+            &self.power_provider,
+            &self.power_transmitter,
+            &self.dried_ghast_sounds,
+            &self.desert_sand_sounds,
+            &self.poplar_leaf_logs,
+            &self.desert_dry_vegetation_sounds,
+            &self.terracotta,
+            &self.pale_oak_logs,
+            &self.burnable,
+        ] {
+            bits.nspire_pack(w);
+        }
+        w.seq(&self.ambient, |w, list| {
+            w.seq(list, |w, (ty, p)| {
+                w.str(ty.name());
+                w.f32(*p);
+            })
+        });
+        w.seq(&self.dripstone, |w, v| w.u8(*v));
+    }
+    pub fn nspire_unpack(r: &mut horizon_core::pack::Reader, registry: &BlockRegistry) -> horizon_core::pack::Result<Self> {
+        r.tag("animate-tables")?;
+        let reps = r.seq(|r| r.u32())?;
+        let kind_rows = reps
+            .iter()
+            .map(|&id| {
+                registry.state(BlockStateId(id)).map_or(Animate::None, |s| {
+                    classify(&s.name, &|k| s.properties.get(k).map(|v| v.to_string()))
+                })
+            })
+            .collect();
+        let kind_of = r.seq(|r| r.u16())?;
+        let mut bits = || StateBits::nspire_unpack(r);
+        let (impermeable, power_provider, power_transmitter, dried_ghast_sounds, desert_sand_sounds) =
+            (bits()?, bits()?, bits()?, bits()?, bits()?);
+        let (poplar_leaf_logs, desert_dry_vegetation_sounds, terracotta, pale_oak_logs, burnable) =
+            (bits()?, bits()?, bits()?, bits()?, bits()?);
+        let ambient = r.seq(|r| {
+            r.seq(|r| {
+                let name = r.str()?;
+                let p = r.f32()?;
+                Ok((T::from_name(&name), p))
+            })
+            .map(|l| l.into_iter().filter_map(|(t, p)| Some((t?, p))).collect())
+        })?;
+        let dripstone = r.seq(|r| r.u8())?;
+        Ok(Self {
+            kind_rows,
+            kind_of,
+            impermeable,
+            power_provider,
+            power_transmitter,
+            dried_ghast_sounds,
+            desert_sand_sounds,
+            poplar_leaf_logs,
+            desert_dry_vegetation_sounds,
+            terracotta,
+            pale_oak_logs,
+            burnable,
+            ambient,
+            dripstone,
+        })
+    }
     pub fn load(root: &Path, registry: &BlockRegistry, biomes: &Biomes) -> crate::Result<Self> {
-        let kinds = (0..registry.len() as u32)
+        let kinds: Vec<Animate> = (0..registry.len() as u32)
             .map(|id| {
                 registry.state(BlockStateId(id)).map_or(Animate::None, |s| {
-                    classify(&s.name, &|k| s.properties.get(k).cloned())
+                    classify(&s.name, &|k| s.properties.get(k).map(|v| v.to_string()))
                 })
             })
             .collect();
@@ -343,24 +453,25 @@ impl AnimateTables {
         }
         let built =
             definitions.build(|name, _| registry.default_state(name).map(|_| name.to_owned()))?;
-        let by_state = |tag: &str| -> Vec<bool> {
+        let by_state = |tag: &str| -> StateBits {
             let names = built.tags.get(tag);
             (0..registry.len() as u32)
                 .map(|id| {
                     registry
                         .state(BlockStateId(id))
-                        .is_some_and(|s| names.is_some_and(|n| n.contains(&s.name)))
+                        .is_some_and(|s| names.is_some_and(|n| n.iter().any(|x| x == s.name.as_str())))
                 })
-                .collect()
+                .collect::<Vec<bool>>()
+                .into()
         };
         let behaviour: serde_json::Value =
             serde_json::from_slice(&std::fs::read(root.join("block-behaviours.json"))?)?;
         let ignite_odds = behaviour["fire"]["igniteOdds"].as_object();
-        let burnable = (0..registry.len() as u32)
+        let burnable: Vec<bool> = (0..registry.len() as u32)
             .map(|id| {
                 // FireBlock.getIgniteOdds: a waterlogged state never burns.
                 registry.state(BlockStateId(id)).is_some_and(|s| {
-                    s.properties.get("waterlogged").map(String::as_str) != Some("true")
+                    s.properties.get("waterlogged").map(|v| v.as_str()) != Some("true")
                         && ignite_odds
                             .and_then(|m| m.get(s.name.as_str()))
                             .and_then(serde_json::Value::as_i64)
@@ -396,7 +507,7 @@ impl AnimateTables {
                     let name = s.name.strip_prefix("minecraft:").unwrap_or(&s.name);
                     if name != "pointed_dripstone" {
                         0
-                    } else if s.properties.get("vertical_direction").map(String::as_str)
+                    } else if s.properties.get("vertical_direction").map(|v| v.as_str())
                         == Some("down")
                     {
                         2
@@ -406,8 +517,19 @@ impl AnimateTables {
                 })
             })
             .collect();
+        let mut kind_rows: Vec<Animate> = Vec::new();
+        let kind_of = kinds
+            .iter()
+            .map(|k| {
+                kind_rows.iter().position(|r| r == k).unwrap_or_else(|| {
+                    kind_rows.push(*k);
+                    kind_rows.len() - 1
+                }) as u16
+            })
+            .collect();
         Ok(Self {
-            kinds,
+            kind_rows,
+            kind_of,
             dripstone,
             impermeable: by_state("minecraft:impermeable"),
             power_provider: by_state("minecraft:enchantment_power_provider"),
@@ -420,13 +542,14 @@ impl AnimateTables {
             ),
             terracotta: by_state("minecraft:terracotta"),
             pale_oak_logs: by_state("minecraft:pale_oak_logs"),
-            burnable,
+            burnable: burnable.into(),
             ambient,
         })
     }
     fn kind(&self, state: BlockStateId) -> Animate {
-        self.kinds
+        self.kind_of
             .get(state.0 as usize)
+            .and_then(|&k| self.kind_rows.get(usize::from(k)))
             .copied()
             .unwrap_or(Animate::None)
     }
@@ -1884,7 +2007,7 @@ pub fn campfire_particles<'a>(
             .registry
             .state(BlockStateId(state))
             .map(|s| &s.properties);
-        let prop = |k: &str| properties.and_then(|p| p.get(k)).map(String::as_str);
+        let prop = |k: &str| properties.and_then(|p| p.get(k)).map(|v| v.as_str());
         let signal = prop("signal_fire") == Some("true");
         // Direction.get2DDataValue: south, west, north, east.
         let rotation = match prop("facing") {

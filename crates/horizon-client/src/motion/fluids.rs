@@ -50,6 +50,24 @@ impl FluidResources {
             shapes: Mutex::new(FluidShapeCache::default()),
         })
     }
+    /// horizon-nspire: the per-state tables for a PC-built pack, so the
+    /// calculator needn't load the block facts they come from.
+    pub fn nspire_pack(&self, w: &mut horizon_core::pack::Writer) {
+        w.tag("fluid-resources");
+        w.seq(&self.sturdy, |w, v| w.u8(*v));
+        w.seq(&self.blocks_flow, |w, v| w.bool(*v));
+        w.seq(&self.ice, |w, v| w.bool(*v));
+    }
+    pub fn nspire_unpack(assets: &Assets, r: &mut horizon_core::pack::Reader) -> Result<Self> {
+        r.tag("fluid-resources").map_err(|e| e.0)?;
+        Ok(Self {
+            states: FluidStateTable::new(assets.registry)?,
+            sturdy: r.seq(|r| r.u8()).map_err(|e| e.0)?,
+            blocks_flow: r.seq(|r| r.bool()).map_err(|e| e.0)?,
+            ice: r.seq(|r| r.bool()).map_err(|e| e.0)?,
+            shapes: Mutex::new(FluidShapeCache::default()),
+        })
+    }
     pub fn fluid(&self, state: BlockStateId) -> FluidState {
         self.states.get(state).unwrap_or(FluidState::EMPTY)
     }

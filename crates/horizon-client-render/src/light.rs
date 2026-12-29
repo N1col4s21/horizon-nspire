@@ -56,6 +56,46 @@ pub struct LightTables {
     block_masks: Vec<u8>,
 }
 impl LightTables {
+    /// horizon-nspire: the tables to a pack (horizon_core::pack): the
+    /// calculator can't parse occlusion.nbt in reasonable time and memory.
+    pub fn nspire_pack(&self, w: &mut horizon_core::pack::Writer) {
+        w.tag("light-tables");
+        w.seq(&self.cells, |w, c| {
+            w.u8(c.dampening);
+            w.u8(c.emission);
+            w.bool(c.shaped);
+            c.faces.iter().for_each(|f| w.u16(*f));
+        });
+        w.seq(&self.occludes, |w, b| w.bool(*b));
+        w.len(self.faces);
+        w.len(self.types);
+        w.seq(&self.info, |w, v| w.u32(*v));
+        w.seq(&self.block_masks, |w, v| w.u8(*v));
+    }
+    pub fn nspire_unpack(r: &mut horizon_core::pack::Reader) -> horizon_core::pack::Result<Self> {
+        r.tag("light-tables")?;
+        let cells = r.seq(|r| {
+            let (dampening, emission, shaped) = (r.u8()?, r.u8()?, r.bool()?);
+            let mut faces = [0u16; 6];
+            for f in &mut faces {
+                *f = r.u16()?;
+            }
+            Ok(Cell {
+                dampening,
+                emission,
+                shaped,
+                faces,
+            })
+        })?;
+        Ok(Self {
+            cells,
+            occludes: r.seq(|r| r.bool())?,
+            faces: r.len()?,
+            types: r.len()?,
+            info: r.seq(|r| r.u32())?,
+            block_masks: r.seq(|r| r.u8())?,
+        })
+    }
     /// Dampening and emission only: every occlusion face is empty.
     pub fn new(facts: &BlockFacts) -> Self {
         let mut tables = Self {
@@ -279,6 +319,28 @@ struct LightScratch {
     ids: Box<[u32; 4096]>,
 }
 
+/// horizon-nspire: the lighting scratch made at its largest (a chunk of
+/// `sections` sections) at once, before other things cut the heap up: grown
+/// chunk by chunk it doubled to more than that, and each growth needed the
+/// old block and the new one together.
+pub fn nspire_reserve_scratch(sections: usize) {
+    SCRATCH.with(|s| {
+        if let Ok(mut s) = s.try_borrow_mut() {
+            s.reserve(W * W * sections * 16);
+        }
+    });
+}
+
+/// horizon-nspire: the lighting scratch (megabytes once a world was lit)
+/// given back; the next lighting makes it again. Left alone while in use.
+pub fn nspire_release_scratch() {
+    SCRATCH.with(|s| {
+        if let Ok(mut s) = s.try_borrow_mut() {
+            *s = LightScratch::new();
+        }
+    });
+}
+
 impl LightScratch {
     fn new() -> Self {
         Self {
@@ -291,6 +353,13 @@ impl LightScratch {
             lowest: vec![0; W * W],
             ids: Box::new([0u32; 4096]),
         }
+    }
+
+    /// Room for `total` cells in each array, exactly (largest first).
+    fn reserve(&mut self, total: usize) {
+        self.states.reserve_exact(total.saturating_sub(self.states.len()));
+        self.sky.reserve_exact(total.saturating_sub(self.sky.len()));
+        self.block.reserve_exact(total.saturating_sub(self.block.len()));
     }
 
     /// Clear queues and shrink them if capacity exceeds the retention cap.
@@ -343,6 +412,8 @@ fn light_chunk_with_scratch(
     let h = ((top_section + 1) * 16).min(sections * 16);
     let total = W * W * h;
 
+    // horizon-nspire: never grown by doubling, at most to the tallest chunk's
+    scratch.reserve(W * W * sections * 16);
     scratch.states.resize(total, 0);
     scratch.states.fill(0);
     scratch.sky.resize(total, 0);
@@ -473,6 +544,14 @@ fn light_chunk_with_scratch(
     let spread = |light: &mut [u8], queue: &mut Vec<u32>| {
         let mut head = 0;
         while head < queue.len() {
+            // horizon-nspire: the cells already spread from let go (same
+            // order, same light), so the queue holds only its front, not
+            // every cell lit (2 MB in one piece, which a calculator heap the
+            // world making has cut up may not have)
+            if head >= 16_384 && head * 2 >= queue.len() {
+                queue.drain(..head);
+                head = 0;
+            }
             let p = queue[head] as usize;
             head += 1;
             let level = light[p];
@@ -1045,6 +1124,13 @@ fn relight_region(
         });
     }
 }
+thread_local! {
+    static RELIGHT_QUEUES: RefCell<(VecDeque<(Pos, u8)>, Vec<Pos>, VecDeque<Pos>)> = RefCell::new(Default::default());
+}
+/// horizon-nspire: the relighter's kept queues given back (between worlds).
+pub fn nspire_release_queues() {
+    RELIGHT_QUEUES.with(|q| *q.borrow_mut() = Default::default());
+}
 fn relight_layer(
     world: &mut Region,
     tables: &LightTables,
@@ -1053,9 +1139,13 @@ fn relight_layer(
     force: bool,
     changed: &mut LightChanges,
 ) {
-    let mut decrease: VecDeque<(Pos, u8)> = VecDeque::new();
-    let mut cleared: Vec<Pos> = Vec::new();
-    let mut increase: VecDeque<Pos> = VecDeque::new();
+    // horizon-nspire: the queues kept from call to call (grown anew each
+    // time they took 64-128 KB blocks a lit chunk, which a calculator heap
+    // cut up by play no longer has)
+    let (mut decrease, mut cleared, mut increase) = RELIGHT_QUEUES.with(|q| std::mem::take(&mut *q.borrow_mut()));
+    decrease.clear();
+    cleared.clear();
+    increase.clear();
     for p in seeds {
         let Some(old) = level(world, sky, p) else {
             continue;
@@ -1109,7 +1199,7 @@ fn relight_layer(
     // Sources inside the cleared area light up again.
     let mut sources: FxHashMap<(i32, i32), i32> = FxHashMap::default();
     crate::spans::time("lt_sources", || {
-        for p in cleared {
+        for p in cleared.drain(..) {
             let seed = if sky {
                 let lowest = *sources
                     .entry((p.0, p.2))
@@ -1149,6 +1239,7 @@ fn relight_layer(
             }
         }
     }
+    RELIGHT_QUEUES.with(|q| *q.borrow_mut() = (decrease, cleared, increase));
 }
 
 #[cfg(test)]

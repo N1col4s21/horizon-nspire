@@ -224,8 +224,9 @@ impl Condition {
                 else {
                     return false;
                 };
-                blocks.contains(&state.name)
-                    && (properties.iter()).all(|(k, v)| state.properties.get(k) == Some(v))
+                blocks.contains(state.name.as_str())
+                    && (properties.iter())
+                        .all(|(k, v)| state.properties.get(k).map(|s| s.as_str()) == Some(v.as_str()))
             }
         }
     }
@@ -248,7 +249,7 @@ fn blocks(
             Some(tag) => {
                 let tag = crate::worldgen::tags::identifier(tag)?;
                 let states = bindings.tags.get(&tag).into_iter().flat_map(|s| s.iter());
-                out.extend(states.filter_map(|s| Some(registry.state(*s)?.name.clone())));
+                out.extend(states.filter_map(|s| Some(registry.state(s)?.name.to_string())));
             }
             None => {
                 out.insert(crate::worldgen::tags::identifier(name)?.to_string());

@@ -685,13 +685,43 @@ pub trait GameplayStateSource {
 }
 
 /// Immutable vanilla block-behaviour tables. Build once with [`Behaviours::load`].
+/// horizon-nspire: the per-state facts, each distinct row once (the
+/// calculator's tables index 35,723 states into a few thousand rows).
+pub(crate) struct FactRows {
+    rows: Vec<StateFacts>,
+    index: Option<Vec<u16>>,
+}
+impl FactRows {
+    pub(crate) fn len(&self) -> usize {
+        self.index.as_ref().map_or(self.rows.len(), Vec::len)
+    }
+    /// Every state's facts, in state order.
+    pub(crate) fn iter(&self) -> impl Iterator<Item = &StateFacts> + '_ {
+        (0..self.len()).map(|state| self.get(state))
+    }
+    fn get(&self, state: usize) -> &StateFacts {
+        match &self.index {
+            Some(index) => &self.rows[index[state] as usize],
+            None => &self.rows[state],
+        }
+    }
+}
+impl From<Vec<StateFacts>> for FactRows {
+    fn from(rows: Vec<StateFacts>) -> Self {
+        Self { rows, index: None }
+    }
+}
+pub(crate) fn fact_rows(rows: Vec<StateFacts>, index: Option<Vec<u16>>) -> FactRows {
+    FactRows { rows, index }
+}
+
 pub struct Behaviours {
     pub table: StateTable,
     pub props: Props,
     pub named: Named,
     pub tags: Tags,
     all_tags: HashMap<String, Arc<data::BlockSet>>,
-    facts: Vec<StateFacts>,
+    facts: FactRows,
     shapes: Vec<VoxelShape>,
     shape_info: Vec<data::ShapeInfo>,
     pub fluid_tags: data::FluidTags,
@@ -734,8 +764,20 @@ impl Behaviours {
     pub fn set_cache_dir(dir: std::path::PathBuf) {
         data::set_cache_dir(dir);
     }
+    /// horizon-nspire: the resolved tables in Horizon's snapshot encoding, to
+    /// load on the calculator with `nspire_unpack` (the sources, 70 MB of
+    /// JSON, can't be resolved there).
+    pub fn nspire_pack(&self) -> io::Result<Vec<u8>> {
+        data::nspire_pack(self)
+    }
+    pub fn nspire_unpack(bytes: &[u8], registry: &BlockRegistry) -> io::Result<Self> {
+        data::nspire_unpack(bytes, registry)
+    }
+    pub fn nspire_unpack_from(r: impl io::Read, registry: &BlockRegistry) -> io::Result<Self> {
+        data::nspire_unpack_from(r, registry)
+    }
     pub fn facts(&self, state: BlockStateId) -> &StateFacts {
-        &self.facts[state.0 as usize]
+        self.facts.get(state.0 as usize)
     }
     pub fn block_data(&self, block: BlockId) -> &BlockData {
         &self.blocks[block.0 as usize]

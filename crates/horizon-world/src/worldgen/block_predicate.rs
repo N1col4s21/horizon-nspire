@@ -50,7 +50,7 @@ pub trait PredicateBlockResolver {
     ) -> Result<super::fluid_predicate::BoundFluidSet, DecodeError> {
         Err(DecodeError::Field("predicate fluid registry"))
     }
-    fn predicate_block_set(&self, json: &str) -> Result<Arc<BTreeSet<BlockStateId>>, DecodeError>;
+    fn predicate_block_set(&self, json: &str) -> Result<Arc<crate::state_set::StateSet>, DecodeError>;
 }
 
 #[derive(Clone, Debug)]
@@ -75,7 +75,7 @@ pub enum BlockPredicate {
         offset: [i32; 3],
     },
     MatchingBlocks {
-        states: Arc<BTreeSet<BlockStateId>>,
+        states: Arc<crate::state_set::StateSet>,
         offset: [i32; 3],
     },
     MatchingBlockTag {

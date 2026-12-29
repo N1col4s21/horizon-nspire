@@ -88,6 +88,23 @@ fn rule(name: &str) -> Option<SurvivalRule> {
         _ => return None,
     })
 }
+/// horizon-nspire: the block tables of `blocks/`, decoded (see `nspire_pack`).
+pub const NSPIRE_PACK: &str = "nspire-behaviour.pack";
+/// horizon-nspire: `dir`'s three NBT tables (collision, block properties,
+/// support), decoded into `out` for the calculator, which can't parse them.
+pub fn nspire_pack(dir: &Path, registry: &'static BlockRegistry, out: &Path) -> Result<usize, GeneratorError> {
+    let read = |name: &str| -> Result<BlockTableFile<'static>, GeneratorError> {
+        BlockTableFile::open(&dir.join(name), registry).map_err(|e| resource(format!("{name}: {e}")))
+    };
+    let mut w = horizon_core::pack::Writer::new();
+    let collisions = read("cached-collision.nbt")?;
+    let collisions = CachedCollisionRegistry::from_table(collisions.table("collision")?)?;
+    collisions.nspire_pack(&mut w);
+    BlockPropertiesRegistry::nspire_pack_table(read("block-properties.nbt")?.table("block property")?, &collisions, &mut w)?;
+    BlockSupportRegistry::nspire_pack_table(read("cached-support.nbt")?.table("support")?, &mut w)?;
+    fs::write(out, &w.bytes)?;
+    Ok(w.bytes.len())
+}
 impl BlockBehavior {
     /// Files: `block-properties.nbt`, `cached-collision.nbt`,
     /// `cached-support.nbt`, `survival-rules.json`,
@@ -98,7 +115,9 @@ impl BlockBehavior {
         tags: &BTreeMap<String, Vec<String>>,
         fluid_tags: &BTreeMap<String, Vec<String>>,
     ) -> Result<Option<Self>, GeneratorError> {
-        if !dir.join("block-properties.nbt").exists() {
+        let packed = dir.join(NSPIRE_PACK);
+        let is_packed = horizon_core::nspire_fs::exists(&packed);
+        if !dir.join("block-properties.nbt").exists() && !is_packed {
             return Ok(None);
         }
         let read = |name: &str| -> Result<BlockTableFile<'static>, GeneratorError> {
@@ -106,11 +125,23 @@ impl BlockBehavior {
                 .map_err(|e| resource(format!("{name}: {e}")))
         };
         let json = |name: &str| -> Result<Value, GeneratorError> {
-            Ok(serde_json::from_str(&fs::read_to_string(dir.join(name))?)?)
+            Ok(serde_json::from_str(&horizon_core::nspire_fs::read_to_string(&dir.join(name))?)?)
         };
+        // horizon-nspire: the tables decoded on the PC (nspire_pack)
+        let (collisions, properties, support) = if is_packed {
+            let mut r = horizon_core::pack::Reader::from_read(std::io::BufReader::new(horizon_core::nspire_fs::open(&packed)?));
+            let pack = |e: horizon_core::pack::PackError| resource(format!("{NSPIRE_PACK}: {}", e.0));
+            let collisions = CachedCollisionRegistry::nspire_unpack(&mut r, registry).map_err(pack)?;
+            crate::nspire::trace("blocks: packed collisions");
+            let properties = BlockPropertiesRegistry::nspire_unpack(&mut r, &collisions).map_err(pack)?;
+            crate::nspire::trace("blocks: packed properties");
+            let support = BlockSupportRegistry::nspire_unpack(&mut r, registry).map_err(pack)?;
+            crate::nspire::trace("blocks: packed support");
+            (collisions, properties, Arc::new(support))
+        } else {
         // The support table reads on its own thread while the collision and
         // property tables (which need the collisions) read on this one.
-        let (collisions, properties, support) = std::thread::scope(|scope| {
+        std::thread::scope(|scope| {
             let support = scope.spawn(|| -> Result<_, GeneratorError> {
                 Ok(BlockSupportRegistry::from_table(
                     read("cached-support.nbt")?.table("support")?,
@@ -127,8 +158,11 @@ impl BlockBehavior {
                 .join()
                 .unwrap_or_else(|panic| std::panic::resume_unwind(panic))?;
             Ok::<_, GeneratorError>((collisions, properties, Arc::new(support)))
-        })?;
+        })?
+        };
+        crate::nspire::trace("blocks: support+collision+properties");
         let collision = Arc::new(BlockCollisionRegistry::new(Arc::new(collisions))?);
+        crate::nspire::trace("blocks: collision registry");
         let rules = json("survival-rules.json")?
             .as_object()
             .ok_or_else(|| resource("survival rules"))?
@@ -155,6 +189,7 @@ impl BlockBehavior {
             tags,
             fluid_tags,
         )?;
+        crate::nspire::trace("blocks: survival");
         let placement = json("placement-definitions.json")?;
         Ok(Some(Self {
             double_plants: serde_json::from_value(placement["double_plants"].clone())?,

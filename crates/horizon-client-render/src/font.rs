@@ -69,9 +69,33 @@ impl Filter {
         self.uniform.is_none_or(|v| v == uniform) && self.jp.is_none_or(|v| v == japanese)
     }
 }
+/// horizon-nspire: a font sheet not in the atlas, read again from its file
+/// when one of its glyphs is first drawn and kept from then on: decoded at
+/// load (for the glyphs' widths) every sheet stayed, ~1.7 MiB of accented
+/// and other alphabets' letters that most text never uses.
+struct LazySheet {
+    path: PathBuf,
+    /// its width, texels
+    stride: u32,
+    pixels: RefCell<Option<Vec<u8>>>,
+}
+impl LazySheet {
+    /// Its RGBA pixels, read from the file the first time.
+    fn with<T>(&self, f: impl FnOnce(u32, &[u8]) -> T) -> Option<T> {
+        let mut px = self.pixels.borrow_mut();
+        if px.is_none() {
+            let (w, _, rgba) = crate::hud::decode(&self.path).ok()?;
+            if w != self.stride {
+                return None;
+            }
+            *px = Some(rgba);
+        }
+        px.as_deref().map(|p| f(self.stride, p))
+    }
+}
 /// A bitmap glyph whose sheet is not in the atlas: the cell to copy.
 struct SheetCell {
-    sheet: Arc<(u32, Vec<u8>)>,
+    sheet: Arc<LazySheet>,
     x: u32,
     y: u32,
     w: u32,
@@ -279,7 +303,7 @@ fn load_bitmap(
             (w, h, None)
         }
         None => match crate::hud::decode(&root.join(resource_path(file, "textures", ""))) {
-            Ok((w, h, rgba)) => (w, h, Some(Arc::new((w, rgba)))),
+            Ok((w, h, rgba)) => (w, h, Some((w, rgba))),
             Err(_) => {
                 log::warn!("font sheet {file} could not be read");
                 return out;
@@ -306,6 +330,10 @@ fn load_bitmap(
             (rect.v0 * atlas.1 as f32).round() as u32,
         )
     });
+    // the glyphs keep the file to read again, not the pixels (dropped below)
+    let lazy = sheet.as_ref().map(|s| {
+        Arc::new(LazySheet { path: root.join(resource_path(file, "textures", "")), stride: s.0, pixels: RefCell::new(None) })
+    });
     for (r, row) in rows.iter().enumerate() {
         for (c, ch) in row.iter().enumerate() {
             if *ch == '\0' || out.contains_key(ch) {
@@ -330,7 +358,7 @@ fn load_bitmap(
                 advance: (0.5 + used as f32 * scale).floor() + 1.0,
                 offset: 1.0,
             };
-            let glyph = match &sheet {
+            let glyph = match &lazy {
                 None => BitmapGlyph::Atlas(Glyph {
                     rect: Some(glyph_rect(
                         origin.0 + x,
@@ -731,12 +759,14 @@ impl Font {
                     match glyphs.get(&c) {
                         Some(BitmapGlyph::Atlas(g)) => return Some(*g),
                         Some(BitmapGlyph::Sheet(cell)) => {
-                            let (stride, pixels) = (&cell.sheet.0, &cell.sheet.1);
-                            let mut rgba = Vec::with_capacity((cell.w * cell.h * 4) as usize);
-                            for y in cell.y..cell.y + cell.h {
-                                let at = ((y * stride + cell.x) * 4) as usize;
-                                rgba.extend_from_slice(&pixels[at..at + (cell.w * 4) as usize]);
-                            }
+                            let rgba = cell.sheet.with(|stride, pixels| {
+                                let mut rgba = Vec::with_capacity((cell.w * cell.h * 4) as usize);
+                                for y in cell.y..cell.y + cell.h {
+                                    let at = ((y * stride + cell.x) * 4) as usize;
+                                    rgba.extend_from_slice(&pixels[at..at + (cell.w * 4) as usize]);
+                                }
+                                rgba
+                            })?;
                             let (x, y) =
                                 region.place(cell.w, cell.h, rgba, self.atlas, self.region)?;
                             return Some(Glyph {

@@ -1,0 +1,61 @@
+# Inventory and crafting: a creative world, the creative inventory (take a crafting table into the hotbar), place it, use it.
+key enter 200
+wait 1500
+key enter 200
+wait 1500
+key 2 200
+key 2 200
+key 2 200
+key tab 200
+key enter 200
+key enter 200
+key 2 200
+key 2 200
+key 2 200
+key enter 200
+wait 85000
+shot /home/you/fb-kit/run/i0-world.png
+key e 200
+wait 800
+shot /home/you/fb-kit/run/i1-creative.png
+key tab 200
+key tab 200
+wait 500
+shot /home/you/fb-kit/run/i2-creative-tab.png
+key 2 200
+key enter 200
+wait 400
+shot /home/you/fb-kit/run/i3-carried.png
+key 2 200
+key 2 200
+key 2 200
+key 2 200
+key 2 200
+key enter 200
+wait 400
+shot /home/you/fb-kit/run/i4-in-hotbar.png
+key e 200
+wait 600
+key 2 700
+key 7 200
+wait 300
+key 9 200
+wait 500
+shot /home/you/fb-kit/run/i5-placed.png
+key 9 200
+wait 800
+shot /home/you/fb-kit/run/i6-crafting.png
+key esc 200
+wait 600
+key esc 200
+wait 600
+key 2 200
+key 2 200
+key enter 200
+wait 5000
+key esc 200
+wait 800
+key 2 200
+key 2 200
+key enter 200
+wait 2000

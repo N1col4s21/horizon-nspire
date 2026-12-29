@@ -180,10 +180,11 @@ impl BoundingBox {
 /// exported from vanilla (`blocks/structure-blocks.json`).
 #[derive(Debug, Default)]
 pub struct StateTransforms {
-    rotate: Vec<[u32; 3]>,
-    mirror: Vec<[u32; 2]>,
+    // horizon-nspire: u16 ids (35 723 states), half the memory
+    rotate: Vec<[u16; 3]>,
+    mirror: Vec<[u16; 2]>,
     full: Vec<bool>,
-    loot: BTreeSet<BlockStateId>,
+    loot: crate::state_set::StateSet,
     /// Block entity type of every state that has one (`BlockState.hasBlockEntity`).
     entity_types: HashMap<BlockStateId, Arc<str>>,
 }
@@ -210,14 +211,14 @@ impl StateTransforms {
             .iter()
             .map(|v| {
                 let v = ids(v);
-                [v[0], v[1], v[2]]
+                [v[0] as u16, v[1] as u16, v[2] as u16]
             })
             .collect::<Vec<_>>();
         let mirror = arr("mirror")?
             .iter()
             .map(|v| {
                 let v = ids(v);
-                [v[0], v[1]]
+                [v[0] as u16, v[1] as u16]
             })
             .collect::<Vec<_>>();
         let full = arr("full_block")?
@@ -249,6 +250,64 @@ impl StateTransforms {
         })
     }
     /// The block entity type a state carries, when it has one.
+    /// horizon-nspire: the table as bytes (the calculator can't parse its
+    /// 1.4 MB of JSON: the value tree alone is several times that).
+    pub fn nspire_pack(&self, w: &mut horizon_core::pack::Writer) {
+        w.len(self.rotate.len());
+        for r in &self.rotate {
+            r.iter().for_each(|&v| w.u16(v));
+        }
+        for m in &self.mirror {
+            m.iter().for_each(|&v| w.u16(v));
+        }
+        for chunk in self.full.chunks(8) {
+            w.u8(chunk.iter().enumerate().fold(0u8, |b, (i, &f)| b | (u8::from(f) << i)));
+        }
+        let loot: Vec<u32> = self.loot.iter().map(|s| s.0).collect();
+        w.seq(&loot, |w, &v| w.u32(v));
+        let mut by_type: std::collections::BTreeMap<&str, Vec<u32>> = std::collections::BTreeMap::new();
+        for (s, t) in &self.entity_types {
+            by_type.entry(t.as_ref()).or_default().push(s.0);
+        }
+        w.len(by_type.len());
+        for (t, mut ids) in by_type {
+            ids.sort_unstable();
+            w.str(t);
+            w.seq(&ids, |w, &v| w.u32(v));
+        }
+    }
+    pub fn nspire_unpack(r: &mut horizon_core::pack::Reader<'_>) -> horizon_core::pack::Result<Self> {
+        let n = r.len()?;
+        let mut rotate = Vec::with_capacity(n);
+        for _ in 0..n {
+            rotate.push([r.u16()?, r.u16()?, r.u16()?]);
+        }
+        let mut mirror = Vec::with_capacity(n);
+        for _ in 0..n {
+            mirror.push([r.u16()?, r.u16()?]);
+        }
+        let mut full = Vec::with_capacity(n);
+        for i in 0..n.div_ceil(8) {
+            let b = r.u8()?;
+            for k in 0..8 {
+                if i * 8 + k < n {
+                    full.push(b >> k & 1 != 0);
+                }
+            }
+        }
+        let mut loot = crate::state_set::StateSet::new();
+        for _ in 0..r.len()? {
+            loot.insert(BlockStateId(r.u32()?));
+        }
+        let mut entity_types = HashMap::new();
+        for _ in 0..r.len()? {
+            let t: Arc<str> = Arc::from(r.str()?.as_str());
+            for _ in 0..r.len()? {
+                entity_types.insert(BlockStateId(r.u32()?), t.clone());
+            }
+        }
+        Ok(Self { rotate, mirror, full, loot, entity_types })
+    }
     pub fn entity_type(&self, state: BlockStateId) -> Option<&Arc<str>> {
         self.entity_types.get(&state)
     }
@@ -258,7 +317,7 @@ impl StateTransforms {
             r => self
                 .rotate
                 .get(state.0 as usize)
-                .map_or(state, |t| BlockStateId(t[r as usize - 1])),
+                .map_or(state, |t| BlockStateId(u32::from(t[r as usize - 1]))),
         }
     }
     pub fn mirror(&self, state: BlockStateId, mirror: Mirror) -> BlockStateId {
@@ -267,7 +326,7 @@ impl StateTransforms {
             m => self
                 .mirror
                 .get(state.0 as usize)
-                .map_or(state, |t| BlockStateId(t[m as usize - 1])),
+                .map_or(state, |t| BlockStateId(u32::from(t[m as usize - 1]))),
         }
     }
     pub fn full_block(&self, state: BlockStateId) -> bool {
@@ -288,7 +347,7 @@ pub struct StructureResources {
     pub processor_lists: BTreeMap<String, String>,
     jigsaw_states: BTreeMap<BlockStateId, bool>,
     pub(crate) waterlogged: HashMap<BlockStateId, BlockStateId>,
-    sources: BTreeSet<BlockStateId>,
+    sources: crate::state_set::StateSet,
     /// Block names in each block tag, for processors matching tags by block.
     pub block_tags: BTreeMap<String, BTreeSet<String>>,
 }
@@ -305,7 +364,7 @@ impl StructureResources {
         processor_lists: BTreeMap<String, String>,
         block_tags: &BTreeMap<String, Vec<String>>,
     ) -> Self {
-        let mut sources = BTreeSet::new();
+        let mut sources = crate::state_set::StateSet::new();
         let fluids = crate::fluid::FluidStateTable::new(registry).ok();
         let mut jigsaw_states = BTreeMap::new();
         let mut waterlogged = HashMap::new();
@@ -330,9 +389,9 @@ impl StructureResources {
             }
             // SlabBlock.placeLiquid refuses double slabs.
             let double_slab = state.name.ends_with("_slab")
-                && state.properties.get("type").map(String::as_str) == Some("double");
+                && state.properties.get("type").map(|v| v.as_str()) == Some("double");
             if !double_slab
-                && state.properties.get("waterlogged").map(String::as_str) == Some("false")
+                && state.properties.get("waterlogged").map(|v| v.as_str()) == Some("false")
             {
                 let mut wet = state.clone();
                 wet.properties.insert("waterlogged".into(), "true".into());
@@ -356,6 +415,11 @@ impl StructureResources {
                 .collect(),
         }
     }
+    /// horizon-nspire: the templates read so far let go (the calculator
+    /// has no room for all a village tries).
+    pub fn nspire_forget_templates(&self) {
+        self.templates.write().unwrap().clear();
+    }
     /// StructureTemplateManager.getOrCreate; missing templates are empty.
     pub fn template(&self, id: &str) -> Option<Arc<StructureTemplate>> {
         let id = if id.contains(':') {
@@ -367,8 +431,15 @@ impl StructureResources {
             return found.clone();
         }
         let (namespace, path) = id.split_once(':').unwrap();
+        // horizon-nspire: a packed template (`nspire_pack`) when there is one
+        // (zlib'd: inflated straight from the file, read in pieces)
+        let packed = std::fs::File::open(self.dir.join(namespace).join(format!("{path}.hzt"))).ok().and_then(|f| {
+            let mut raw = Vec::new();
+            flate2::read::ZlibDecoder::new(std::io::BufReader::with_capacity(4096, f)).read_to_end(&mut raw).ok()?;
+            template::StructureTemplate::nspire_unpack(&raw)
+        });
         let file = self.dir.join(namespace).join(format!("{path}.nbt"));
-        let loaded = std::fs::read(&file).ok().and_then(|bytes| {
+        let loaded = if packed.is_some() { packed } else { std::fs::read(&file).ok().and_then(|bytes| {
             let mut raw = Vec::new();
             flate2::read::GzDecoder::new(bytes.as_slice())
                 .read_to_end(&mut raw)
@@ -379,7 +450,7 @@ impl StructureResources {
                 self.registry,
                 &self.transforms,
             ))
-        });
+        }) };
         // StructureTemplateManager.getOrCreate: missing templates are empty.
         let mut loaded = loaded.unwrap_or_else(StructureTemplate::empty);
         loaded.location = id.as_str().into();

@@ -1,0 +1,22 @@
+# Water over a chunk unload: the "Sea" save (on a shore, facing the sea),
+# a look at it, a walk backwards until its chunks are let go, back again.
+key enter 200
+wait 2500
+key enter 200
+wait 60000
+shot /home/you/fb-kit/run/s0-sea.png
+key s 25000
+wait 3000
+shot /home/you/fb-kit/run/s1-away.png
+key w 25000
+wait 6000
+shot /home/you/fb-kit/run/s2-back.png
+key s 4000
+wait 4000
+shot /home/you/fb-kit/run/s3-back.png
+key esc 200
+wait 800
+key 2 200
+key 2 200
+key enter 200
+wait 8000

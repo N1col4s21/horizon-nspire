@@ -18,7 +18,7 @@ pub struct BambooFeature {
     trunk: BlockStateId,
     caps: [BlockStateId; 3],
     podzol: BlockStateId,
-    replaceable: Arc<BTreeSet<BlockStateId>>,
+    replaceable: Arc<crate::state_set::StateSet>,
 }
 #[derive(Debug)]
 pub enum BambooError<E> {

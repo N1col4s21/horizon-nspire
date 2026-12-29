@@ -33,7 +33,7 @@ enum Kind {
         extra_branch_steps: IntProvider,
         branch_probability: f32,
         extra_branch_length: IntProvider,
-        can_grow_through: Arc<BTreeSet<BlockStateId>>,
+        can_grow_through: Arc<crate::state_set::StateSet>,
     },
     Cherry {
         branch_count: IntProvider,

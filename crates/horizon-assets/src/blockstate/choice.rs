@@ -42,6 +42,58 @@ impl Choice<Variant> {
         }
     }
 }
+/// horizon-nspire: compiled choices over baked model indices, to and from a
+/// pack (horizon_core::pack).
+impl CompiledChoices<u32> {
+    /// horizon-nspire: every value any selection can reach.
+    pub fn nspire_values(&self) -> Vec<u32> {
+        let mut out = Vec::new();
+        for c in self.variants.iter().chain(&self.multipart) {
+            match c {
+                Choice::Single(v) => out.push(*v),
+                Choice::Weighted { variants, .. } => out.extend(variants.iter().copied()),
+            }
+        }
+        out
+    }
+    pub fn nspire_pack(&self, w: &mut horizon_core::pack::Writer) {
+        for list in [&self.variants, &self.multipart] {
+            w.seq(list, |w, c| match c {
+                Choice::Single(v) => {
+                    w.u8(0);
+                    w.u32(*v);
+                }
+                Choice::Weighted {
+                    variants,
+                    ends,
+                    total,
+                } => {
+                    w.u8(1);
+                    w.seq(variants, |w, v| w.u32(*v));
+                    w.seq(ends, |w, e| w.i32(*e));
+                    w.i32(*total);
+                }
+            });
+        }
+    }
+    pub fn nspire_unpack(r: &mut horizon_core::pack::Reader) -> horizon_core::pack::Result<Self> {
+        let mut list = |r: &mut horizon_core::pack::Reader| {
+            r.seq(|r| match r.u8()? {
+                0 => Ok(Choice::Single(r.u32()?)),
+                1 => Ok(Choice::Weighted {
+                    variants: r.seq(|r| r.u32())?,
+                    ends: r.seq(|r| r.i32())?,
+                    total: r.i32()?,
+                }),
+                b => Err(horizon_core::pack::PackError(format!("bad choice {b}"))),
+            })
+        };
+        Ok(Self {
+            variants: list(r)?,
+            multipart: list(r)?,
+        })
+    }
+}
 impl<T> Choice<T> {
     fn map<U>(&self, f: &mut impl FnMut(&T) -> U) -> Choice<U> {
         match self {

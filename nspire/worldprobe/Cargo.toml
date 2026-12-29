@@ -1,0 +1,25 @@
+[package]
+name = "worldprobe"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+horizon-core = { path = "../../crates/horizon-core" }
+horizon-world = { path = "../../crates/horizon-world" }
+serde_json = "1.0.151"
+
+[target.'cfg(target_os = "horizon")'.dependencies]
+ndless-rt = { path = "../rt/ndless-rt" }
+
+[patch.crates-io]
+libc = { path = "../vendor/libc" }
+
+[profile.release]
+panic = "abort"
+opt-level = 2
+lto = "thin"
+codegen-units = 16
+debug = false

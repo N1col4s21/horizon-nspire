@@ -526,32 +526,7 @@ impl LootData {
             "",
             &mut raw_enchantments,
         )?;
-        let mut names: Vec<&String> = raw_enchantments.keys().collect();
-        names.sort();
-        let enchantments = names
-            .into_iter()
-            .map(|name| {
-                let e = &raw_enchantments[name];
-                Enchantment {
-                    name: name.clone(),
-                    supported: e["supported_items"].clone(),
-                    primary: e.get("primary_items").cloned(),
-                    exclusive: e.get("exclusive_set").cloned().unwrap_or(Value::Null),
-                    max_level: e["max_level"].as_i64().unwrap_or(1) as i32,
-                    weight: e["weight"].as_i64().unwrap_or(1) as i32,
-                    min_cost: cost(&e["min_cost"]),
-                    max_cost: cost(&e["max_cost"]),
-                    slots: e["slots"]
-                        .as_array()
-                        .into_iter()
-                        .flatten()
-                        .filter_map(Value::as_str)
-                        .map(str::to_owned)
-                        .collect(),
-                    effects: e["effects"].clone(),
-                }
-            })
-            .collect();
+        let enchantments = Self::enchantments_from(&raw_enchantments);
         let mut tags = HashMap::new();
         for registry in [
             "item",
@@ -608,6 +583,145 @@ impl LootData {
             tags,
             smelting,
         })
+    }
+    /// The enchantments in registry (identifier) order from their files.
+    fn enchantments_from(raw_enchantments: &HashMap<String, Value>) -> Vec<Enchantment> {
+        let mut names: Vec<&String> = raw_enchantments.keys().collect();
+        names.sort();
+        names
+            .into_iter()
+            .map(|name| {
+                let e = &raw_enchantments[name];
+                Enchantment {
+                    name: name.clone(),
+                    supported: e["supported_items"].clone(),
+                    primary: e.get("primary_items").cloned(),
+                    exclusive: e.get("exclusive_set").cloned().unwrap_or(Value::Null),
+                    max_level: e["max_level"].as_i64().unwrap_or(1) as i32,
+                    weight: e["weight"].as_i64().unwrap_or(1) as i32,
+                    min_cost: cost(&e["min_cost"]),
+                    max_cost: cost(&e["max_cost"]),
+                    slots: e["slots"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .filter_map(Value::as_str)
+                        .map(str::to_owned)
+                        .collect(),
+                    effects: e["effects"].clone(),
+                }
+            })
+            .collect()
+    }
+    /// horizon-nspire: the loot tables whose names start with one of
+    /// `prefixes`, with what rolling them reads (item modifiers, predicates,
+    /// item facts, enchantments, tags), as one JSON document for the
+    /// calculator (`nspire_from_subset`), which can't read the data folder.
+    pub fn nspire_subset(root: &Path, prefixes: &[&str]) -> io::Result<Value> {
+        let overlay = PackOverlay::default();
+        let all = root.join("data");
+        let tables: serde_json::Map<String, Value> = shared_tables(root, &overlay)?
+            .iter()
+            .filter(|(k, _)| prefixes.iter().any(|p| k.starts_with(p)))
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect();
+        let mut modifiers = HashMap::new();
+        load_kind(&all, "item_modifier", &mut modifiers)?;
+        let mut predicates = HashMap::new();
+        load_kind(&all, "predicate", &mut predicates)?;
+        let items: serde_json::Map<String, Value> = crate::item_defaults::read(root)?
+            .iter()
+            .map(|(name, c)| {
+                let keep = ["minecraft:max_stack_size", "minecraft:max_damage", "minecraft:enchantable"];
+                let small: serde_json::Map<String, Value> = keep.iter().filter_map(|k| c.get(*k).map(|v| (k.to_string(), v.clone()))).collect();
+                (name.clone(), Value::Object(small))
+            })
+            .collect();
+        let mut enchantments = HashMap::new();
+        load_dir(&all.join("minecraft").join("enchantment"), "minecraft", "", &mut enchantments)?;
+        let mut tags = serde_json::Map::new();
+        for registry in ["item", "enchantment", "instrument", "entity_type", "damage_type"] {
+            let mut raw = HashMap::new();
+            load_kind(&all, &format!("tags/{registry}"), &mut raw)?;
+            tags.insert(registry.to_owned(), Value::Object(raw.into_iter().map(|(k, v)| (k, v["values"].clone())).collect()));
+        }
+        let map = |m: HashMap<String, Value>| Value::Object(m.into_iter().collect());
+        // the smelting recipes (`furnace_smelt`: a burning mob's cooked meat):
+        // [ingredient, result, count]
+        let mut recipes = HashMap::new();
+        load_kind(&all, "recipe", &mut recipes)?;
+        let mut ids: Vec<&String> = recipes.keys().collect();
+        ids.sort();
+        let smelting: Vec<Value> = ids
+            .into_iter()
+            .map(|id| &recipes[id])
+            .filter(|r| r["type"] == "minecraft:smelting")
+            .filter_map(|r| {
+                let result = recipe_result_id(&r["result"])?.to_owned();
+                let count = r["result"]["count"].as_i64().unwrap_or(1);
+                Some(serde_json::json!([r["ingredient"].clone(), result, count]))
+            })
+            .collect();
+        Ok(serde_json::json!({
+            "smelting": smelting,
+            "tables": tables,
+            "modifiers": map(modifiers),
+            "predicates": map(predicates),
+            "items": items,
+            "enchantments": map(enchantments),
+            "tags": tags,
+        }))
+    }
+    /// horizon-nspire: loot data from `nspire_subset`'s document (its parts
+    /// moved out, not copied: the calculator has the memory for one).
+    pub fn nspire_from_subset(mut v: Value) -> Self {
+        let mut obj = |k: &str| -> HashMap<String, Value> {
+            match v[k].take() {
+                Value::Object(m) => m.into_iter().collect(),
+                _ => HashMap::new(),
+            }
+        };
+        let items = obj("items")
+            .iter()
+            .map(|(name, c)| {
+                (
+                    name.clone(),
+                    ItemFacts {
+                        max_stack: c["minecraft:max_stack_size"].as_i64().unwrap_or(64) as i32,
+                        max_damage: c["minecraft:max_damage"].as_i64().unwrap_or(0) as i32,
+                        enchantable: c["minecraft:enchantable"]["value"].as_i64().map(|v| v as i32),
+                    },
+                )
+            })
+            .collect();
+        let mut tags = HashMap::new();
+        for (registry, list) in obj("tags") {
+            if let Value::Object(list) = list {
+                for (name, values) in list {
+                    if let Value::Array(values) = values {
+                        tags.insert((registry.clone(), name), values);
+                    }
+                }
+            }
+        }
+        let (tables, modifiers, predicates) = (obj("tables"), obj("modifiers"), obj("predicates"));
+        let enchantments = Self::enchantments_from(&obj("enchantments"));
+        let smelting = match v["smelting"].take() {
+            Value::Array(list) => list
+                .into_iter()
+                .filter_map(|mut r| Some((r[0].take(), r[1].as_str()?.to_owned(), r[2].as_i64().unwrap_or(1) as i32)))
+                .collect(),
+            _ => Vec::new(),
+        };
+        Self {
+            tables: Arc::new(tables),
+            modifiers,
+            predicates,
+            items,
+            enchantments,
+            tags,
+            smelting,
+        }
     }
     pub fn has_table(&self, table: &str) -> bool {
         self.tables.contains_key(table)

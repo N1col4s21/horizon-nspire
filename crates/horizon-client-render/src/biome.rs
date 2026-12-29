@@ -567,3 +567,134 @@ mod blend_tests {
         assert!(at(-2.0) > 0.0 && at(-2.0) < 0.5);
     }
 }
+
+/// horizon-nspire: the biome table in a compact pack, made on the PC
+/// (`nspire_pack`) and read on the calculator (`nspire_unpack`) without the
+/// 67 biome files. The colormaps stay out (the calculator's world tints are
+/// baked): `sample` answers their fallback colour.
+#[cfg(feature = "nspire-slice")]
+impl Biomes {
+    pub fn nspire_pack(&self, w: &mut horizon_core::pack::Writer) {
+        w.tag("BIOMES01");
+        w.len(self.list.len());
+        for b in &self.list {
+            w.str(&b.name);
+            let mut spawns: Vec<_> = b.spawns.iter().collect();
+            spawns.sort_by(|a, b| a.0.cmp(b.0));
+            w.len(spawns.len());
+            for (category, entries) in spawns {
+                w.str(category);
+                w.seq(entries, |w, e| {
+                    w.str(&e.entity);
+                    w.u32(e.weight);
+                    w.u32(e.min);
+                    w.u32(e.max);
+                    w.bool(e.constant);
+                });
+            }
+            let mut costs: Vec<_> = b.spawn_costs.iter().collect();
+            costs.sort_by(|a, b| a.0.cmp(b.0));
+            w.len(costs.len());
+            for (entity, c) in costs {
+                w.str(entity);
+                w.f64(c.energy_budget);
+                w.f64(c.charge);
+            }
+            w.f32(b.creature_probability);
+            w.bool(b.increased_fire_burnout);
+            w.f32(b.temperature);
+            w.bool(b.frozen);
+            w.f32(b.downfall);
+            w.bool(b.precipitation);
+            w.u32(b.grass);
+            w.u8(match b.modifier {
+                GrassModifier::None => 0,
+                GrassModifier::DarkForest => 1,
+                GrassModifier::Swamp => 2,
+            });
+            w.u32(b.foliage);
+            w.u32(b.dry_foliage);
+            w.u32(b.water);
+            w.opt(b.sky, |w, c| w.u32(c));
+            w.opt(b.fog, |w, c| w.u32(c));
+            w.u32(b.water_fog);
+        }
+    }
+    pub fn nspire_unpack(r: &mut horizon_core::pack::Reader) -> Result<Self> {
+        r.tag("BIOMES01")?;
+        let n = r.len()?;
+        let mut list = Vec::with_capacity(n);
+        for _ in 0..n {
+            let name = r.str()?;
+            let categories = r.len()?;
+            let mut spawns = HashMap::with_capacity(categories);
+            for _ in 0..categories {
+                let category = r.str()?;
+                let entries = r.seq(|r| {
+                    Ok(SpawnEntry {
+                        entity: r.str()?,
+                        weight: r.u32()?,
+                        min: r.u32()?,
+                        max: r.u32()?,
+                        constant: r.bool()?,
+                    })
+                })?;
+                spawns.insert(category, entries);
+            }
+            let costs = r.len()?;
+            let mut spawn_costs = HashMap::with_capacity(costs);
+            for _ in 0..costs {
+                let entity = r.str()?;
+                spawn_costs.insert(
+                    entity,
+                    SpawnCost {
+                        energy_budget: r.f64()?,
+                        charge: r.f64()?,
+                    },
+                );
+            }
+            list.push(BiomeInfo {
+                spawns,
+                spawn_costs,
+                creature_probability: r.f32()?,
+                increased_fire_burnout: r.bool()?,
+                name,
+                temperature: r.f32()?,
+                frozen: r.bool()?,
+                downfall: r.f32()?,
+                precipitation: r.bool()?,
+                grass: r.u32()?,
+                modifier: match r.u8()? {
+                    1 => GrassModifier::DarkForest,
+                    2 => GrassModifier::Swamp,
+                    _ => GrassModifier::None,
+                },
+                foliage: r.u32()?,
+                dry_foliage: r.u32()?,
+                water: r.u32()?,
+                sky: r.opt(|r| r.u32())?,
+                fog: r.opt(|r| r.u32())?,
+                water_fog: r.u32()?,
+                // the decoration steps are the generator's, not needed here
+                features: Vec::new(),
+            });
+        }
+        let index = list
+            .iter()
+            .enumerate()
+            .map(|(i, b)| (b.name.clone(), i as u16))
+            .collect();
+        Ok(Self {
+            builtin: Arc::new(Vec::new()),
+            list,
+            index,
+            colormaps: Arc::new(Colormaps {
+                grass: Vec::new(),
+                foliage: Vec::new(),
+                dry: Vec::new(),
+            }),
+            packs: BTreeMap::new(),
+            info_noise: SimplexNoise::with_skipped_offsets(&mut LegacyRandom::new(2345), true),
+        })
+    }
+}

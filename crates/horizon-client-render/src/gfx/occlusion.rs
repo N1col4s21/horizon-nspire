@@ -494,6 +494,12 @@ struct Worker {
 
 impl Worker {
     fn spawn(min_y: i32, sections: i32) -> Option<Self> {
+        // Ndless runs a new thread through to its end before going on: a
+        // worker waiting for jobs would never give the game back. Search on
+        // the render thread there (the path for a worker that stopped).
+        if cfg!(target_os = "horizon") {
+            return None;
+        }
         let (jobs, job_rx) = mpsc::channel::<Job>();
         let (done_tx, done) = mpsc::channel();
         std::thread::Builder::new()

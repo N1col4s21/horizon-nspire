@@ -1,0 +1,219 @@
+# Mobs from spawn eggs: the first four eggs of the creative tab into the hotbar, used on the ground ahead; pictures as they move about.
+key 2 200
+key enter 200
+wait 1500
+key 2 200
+key 2 200
+key 4 200
+wait 500
+shot /home/you/fb-kit/run/w9-options.png
+key esc 200
+wait 1500
+key enter 200
+wait 1500
+key enter 200
+wait 1500
+key 2 200
+key 2 200
+key 2 200
+key del 200
+key del 200
+key del 200
+key del 200
+key del 200
+key del 200
+key del 200
+key del 200
+key del 200
+type Trees
+wait 500
+key tab 200
+key enter 200
+key enter 200
+wait 500
+key 2 200
+key 2 200
+key 2 200
+key 2 200
+key 2 200
+key 2 200
+key enter 200
+wait 500
+key 2 200
+key 2 200
+type 12345
+wait 300
+shot /home/you/fb-kit/run/tB-seed.png
+key tab 200
+wait 300
+shot /home/you/fb-kit/run/tC-create.png
+key enter 200
+wait 15000
+shot /home/you/fb-kit/run/g0-making.png
+wait 15000
+shot /home/you/fb-kit/run/g1-making.png
+wait 15000
+shot /home/you/fb-kit/run/g2-making.png
+wait 15000
+shot /home/you/fb-kit/run/g3-making.png
+wait 15000
+wait 15000
+wait 15000
+wait 15000
+key 2 250
+wait 300
+key e 300
+wait 2000
+key 3 300
+wait 1500
+key 3 300
+wait 1500
+key 3 300
+wait 1500
+key 3 300
+wait 1500
+key 3 300
+wait 1500
+key 3 300
+wait 1500
+key 3 300
+wait 1500
+key 3 300
+wait 1500
+key 3 300
+wait 1500
+shot /home/you/fb-kit/run/e0-tab.png
+key 2 200
+wait 500
+key enter 200
+wait 600
+key 2 200
+wait 400
+key 2 200
+wait 400
+key 2 200
+wait 400
+key 2 200
+wait 400
+key 2 200
+wait 400
+key enter 200
+wait 600
+key 6 200
+wait 400
+key 8 200
+wait 400
+key 8 200
+wait 400
+key 8 200
+wait 400
+key 8 200
+wait 400
+key 8 200
+wait 400
+key enter 200
+wait 600
+key 2 200
+wait 400
+key 2 200
+wait 400
+key 2 200
+wait 400
+key 2 200
+wait 400
+key 2 200
+wait 400
+key enter 200
+wait 600
+key 6 200
+wait 400
+key 8 200
+wait 400
+key 8 200
+wait 400
+key 8 200
+wait 400
+key 8 200
+wait 400
+key 8 200
+wait 400
+key enter 200
+wait 600
+key 2 200
+wait 400
+key 2 200
+wait 400
+key 2 200
+wait 400
+key 2 200
+wait 400
+key 2 200
+wait 400
+key enter 200
+wait 600
+key 6 200
+wait 400
+key 8 200
+wait 400
+key 8 200
+wait 400
+key 8 200
+wait 400
+key 8 200
+wait 400
+key 8 200
+wait 400
+key enter 200
+wait 600
+key 2 200
+wait 400
+key 2 200
+wait 400
+key 2 200
+wait 400
+key 2 200
+wait 400
+key 2 200
+wait 400
+key enter 200
+wait 600
+key 6 200
+wait 400
+shot /home/you/fb-kit/run/e0-picked.png
+key e 300
+wait 2000
+key 9 200
+wait 1500
+key 6 120
+wait 500
+key 3 200
+wait 800
+key 9 200
+wait 1500
+key 6 120
+wait 500
+key 3 200
+wait 800
+key 9 200
+wait 1500
+key 6 120
+wait 500
+key 3 200
+wait 800
+key 9 200
+wait 1500
+key 6 120
+wait 500
+key 3 200
+wait 800
+wait 2000
+shot /home/you/fb-kit/run/e1-spawned.png
+key 4 300
+wait 3000
+shot /home/you/fb-kit/run/e2-later.png
+wait 10000
+shot /home/you/fb-kit/run/e3-later.png
+key 4 300
+wait 10000
+shot /home/you/fb-kit/run/e4-later.png
+wait 20000

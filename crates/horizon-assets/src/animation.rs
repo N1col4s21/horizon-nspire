@@ -140,6 +140,26 @@ pub struct AnimationClip {
     duration: u64,
     interpolate: bool,
 }
+/// horizon-nspire: the clip to and from a pack (horizon_core::pack).
+impl AnimationClip {
+    pub fn nspire_pack(&self, w: &mut horizon_core::pack::Writer) {
+        w.seq(&self.sequence, |w, (a, b)| {
+            w.u32(*a);
+            w.u32(*b);
+        });
+        w.seq(&self.ends, |w, e| w.u64(*e));
+        w.u64(self.duration);
+        w.bool(self.interpolate);
+    }
+    pub fn nspire_unpack(r: &mut horizon_core::pack::Reader) -> horizon_core::pack::Result<Self> {
+        Ok(Self {
+            sequence: r.seq(|r| Ok((r.u32()?, r.u32()?)))?,
+            ends: r.seq(|r| r.u64())?,
+            duration: r.u64()?,
+            interpolate: r.bool()?,
+        })
+    }
+}
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AnimationSample {
     pub sequence_index: usize,

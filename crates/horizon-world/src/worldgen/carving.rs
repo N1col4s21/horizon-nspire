@@ -37,10 +37,10 @@ impl CarvingBlocks {
         }
         let flags = (0..registry.len())
             .map(|index| {
-                let name = &registry.state(BlockStateId(index as u32)).unwrap().name;
+                let name = registry.state(BlockStateId(index as u32)).unwrap().name.as_str();
                 u8::from(uncarvable.contains(name))
                     | (u8::from(matches!(
-                        name.as_str(),
+                        name,
                         "minecraft:grass_block" | "minecraft:mycelium"
                     )) << 1)
                     | (u8::from(name == "minecraft:dirt") << 2)

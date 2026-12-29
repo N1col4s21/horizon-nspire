@@ -1,0 +1,10 @@
+# From setup1.snap (home screen): copy Ndless over and open the browser.
+connect
+mkdir /ndless
+put /home/you/fb-kit/ndless_resources.tns /ndless/ndless_resources.tns
+put /home/you/fb-kit/ndless_installer.tns /ndless_installer.tns
+wait 2000
+key 2
+wait 3000
+shot /home/you/fb-kit/b1.png
+save /home/you/fb-kit/setup2.snap

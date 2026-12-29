@@ -16,8 +16,8 @@ use std::{
 
 /// Block states by block name and by tag name ([`FeatureBlockBindings::bind_tags`]).
 pub type BoundBlockTags = (
-    Arc<BTreeMap<String, Arc<BTreeSet<BlockStateId>>>>,
-    Arc<BTreeMap<String, Arc<BTreeSet<BlockStateId>>>>,
+    Arc<BTreeMap<String, Arc<crate::state_set::StateSet>>>,
+    Arc<BTreeMap<String, Arc<crate::state_set::StateSet>>>,
 );
 pub struct FeatureBlockBindings<'r> {
     registry: &'r BlockRegistry,
@@ -32,8 +32,8 @@ pub struct FeatureBlockBindings<'r> {
     biomes: Option<Arc<super::biome_predicate::BiomePredicateBindings>>,
     pub(crate) fluids: super::fluid_predicate::FluidPredicateBindings,
     pub(crate) codec: BlockStateJsonCodec<'r>,
-    pub(crate) blocks: Arc<BTreeMap<String, Arc<BTreeSet<BlockStateId>>>>,
-    pub(crate) tags: Arc<BTreeMap<String, Arc<BTreeSet<BlockStateId>>>>,
+    pub(crate) blocks: Arc<BTreeMap<String, Arc<crate::state_set::StateSet>>>,
+    pub(crate) tags: Arc<BTreeMap<String, Arc<crate::state_set::StateSet>>>,
     pub(crate) air: [BlockStateId; 3],
     tree_blocks: std::sync::OnceLock<Arc<super::tree_blocks::TreeBlocks>>,
     pub(crate) structures: Option<Arc<super::structure::StructureResources>>,
@@ -140,17 +140,17 @@ impl<'r> FeatureBlockBindings<'r> {
         registry: &BlockRegistry,
         tags: &BTreeMap<String, Vec<String>>,
     ) -> Result<BoundBlockTags, DecodeError> {
-        let mut blocks = BTreeMap::<String, BTreeSet<BlockStateId>>::new();
+        let mut blocks = BTreeMap::<String, crate::state_set::StateSet>::new();
         for id in 0..registry.len() {
             let id = BlockStateId(id as u32);
             blocks
-                .entry(registry.state(id).unwrap().name.clone())
+                .entry(registry.state(id).unwrap().name.to_string())
                 .or_default()
                 .insert(id);
         }
         let mut bound_tags = BTreeMap::new();
         for (name, entries) in tags {
-            let mut states = BTreeSet::new();
+            let mut states = crate::state_set::StateSet::new();
             for name in entries {
                 states.extend(
                     blocks
@@ -238,7 +238,7 @@ impl super::block_predicate::PredicateBlockResolver for FeatureBlockBindings<'_>
     ) -> Result<super::fluid_predicate::BoundFluidSet, DecodeError> {
         self.fluids.resolve(json)
     }
-    fn predicate_block_set(&self, json: &str) -> Result<Arc<BTreeSet<BlockStateId>>, DecodeError> {
+    fn predicate_block_set(&self, json: &str) -> Result<Arc<crate::state_set::StateSet>, DecodeError> {
         if let Ok(name) = serde_json::from_str::<String>(json) {
             if let Some(tag) = name.strip_prefix('#') {
                 return self
@@ -259,7 +259,7 @@ impl super::block_predicate::PredicateBlockResolver for FeatureBlockBindings<'_>
         if names.len() > 8192 {
             return Err(DecodeError::Field("predicate block list size"));
         }
-        let mut states = BTreeSet::new();
+        let mut states = crate::state_set::StateSet::new();
         for name in names {
             states.extend(
                 self.blocks

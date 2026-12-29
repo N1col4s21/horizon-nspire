@@ -11,6 +11,8 @@ pub mod geometry;
 pub mod jmath;
 pub mod no_ai;
 pub mod noise;
+pub mod pack;
+pub mod nspire_fs;
 pub mod paletted;
 pub mod position;
 pub mod random;

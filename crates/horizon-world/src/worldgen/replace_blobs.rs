@@ -12,7 +12,7 @@ use horizon_core::random::{InvalidBound, RandomSource};
 use std::{collections::BTreeSet, sync::Arc};
 #[derive(Clone, Debug)]
 pub struct ReplaceBlobsFeature {
-    targets: Arc<BTreeSet<BlockStateId>>,
+    targets: Arc<crate::state_set::StateSet>,
     state: BlockStateId,
     radius: IntProvider,
 }
@@ -58,11 +58,12 @@ impl ReplaceBlobsFeature {
             })
         };
         let target = state("target")?;
-        let name = &bindings
+        let name = bindings
             .registry()
             .state(target)
             .ok_or(DecodeError::Field("replace blobs target"))?
-            .name;
+            .name
+            .as_str();
         let targets = bindings
             .blocks
             .get(name)

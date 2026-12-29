@@ -86,11 +86,32 @@ impl MotionResources {
         assets: &Assets,
         facts: &crate::blocks::BlockFacts,
     ) -> Result<Self> {
+        let file = BlockTableFile::open(&root.join("movement-properties.nbt"), assets.registry)?;
+        let properties = MovementProperties::from_table(file.table("movement")?)?;
+        drop(file);
+        Self::with_properties(root, assets, facts, properties)
+    }
+    /// [`Self::load_with_facts`] with the movement properties already decoded
+    /// (horizon-nspire: the calculator reads them from a PC-built pack).
+    pub fn with_properties(
+        root: &Path,
+        assets: &Assets,
+        facts: &crate::blocks::BlockFacts,
+        properties: MovementProperties<'_>,
+    ) -> Result<Self> {
+        Self::with_fluids(root, assets, FluidResources::new(assets, facts)?, properties)
+    }
+    /// [`Self::with_properties`] with the fluid tables already made
+    /// (horizon-nspire: from a PC-built pack, without the block facts).
+    pub fn with_fluids(
+        root: &Path,
+        assets: &Assets,
+        fluids: FluidResources,
+        properties: MovementProperties<'_>,
+    ) -> Result<Self> {
         let attributes = Arc::new(Catalog::from_json(&serde_json::from_slice(&fs::read(
             root.join("attributes.json"),
         )?)?)?);
-        let file = BlockTableFile::open(&root.join("movement-properties.nbt"), assets.registry)?;
-        let properties = MovementProperties::from_table(file.table("movement")?)?;
         let bundle: BTreeMap<String, String> =
             serde_json::from_slice(&fs::read(root.join("block-tags.json"))?)?;
         let mut definitions = TagDefinitions::default();
@@ -120,7 +141,7 @@ impl MotionResources {
         Ok(Self {
             landing: crate::landing::load(root, &properties)?,
             health: crate::health::HealthResources::load(root)?,
-            fluids: FluidResources::new(assets, facts)?,
+            fluids,
             attributes,
             blocks: properties.bind(&MovementTags {
                 fences: tag("minecraft:fences")?,
@@ -440,6 +461,7 @@ impl PlayerMotion {
             && sword
     }
     /// Restore login state once; a later respawn starts with fresh health and food.
+    #[cfg(not(feature = "nspire-slice"))]
     pub fn load_saved_state_once(
         &mut self,
         pending: &mut bool,
@@ -1287,7 +1309,7 @@ impl MotionWorld<'_, '_, '_> {
             .assets
             .registry
             .state(self.block(on))
-            .is_some_and(|s| self.resources.soul_speed_blocks.contains(&s.name)))
+            .is_some_and(|s| self.resources.soul_speed_blocks.contains(&*s.name)))
     }
     /// Player.travel: swim steering, then LivingEntity.travel (fluids first,
     /// then gliding, then air), keeping 0.6 of the vertical speed while flying.
@@ -2239,7 +2261,7 @@ impl EntityMoveWorld for MotionWorld<'_, '_, '_> {
                 Err(e) => return Some(Err(e)),
             };
             let name = &self.assets.registry.state(self.block(p)).unwrap().name;
-            let reset = self.resources.fall_reset.contains(name)
+            let reset = self.resources.fall_reset.contains(&**name)
                 && VoxelShape::block().clip(from, to, p).is_some();
             (water || reset).then_some(Ok(()))
         })?;
@@ -2425,7 +2447,7 @@ impl MovementEmissionWorld for MotionWorld<'_, '_, '_> {
             .state(s)
             .ok_or("missing scene state")?
             .name;
-        Ok(self.resources.climbable.contains(name))
+        Ok(self.resources.climbable.contains(&**name))
     }
     fn is_powder_snow(&mut self, s: BlockStateId) -> Result<bool> {
         let name = &self
@@ -2472,8 +2494,8 @@ impl MovementEmissionWorld for MotionWorld<'_, '_, '_> {
                 .state(above_state)
                 .ok_or("missing scene state")?
                 .name;
-            let combination = self.resources.combination_step_sound.contains(name);
-            if combination || self.resources.inside_step_sound.contains(name) {
+            let combination = self.resources.combination_step_sound.contains(&**name);
+            if combination || self.resources.inside_step_sound.contains(&**name) {
                 self.player.events.push(MotionEvent::Emission {
                     position: above,
                     state: above_state,
@@ -2506,7 +2528,7 @@ impl MovementEmissionWorld for MotionWorld<'_, '_, '_> {
             .ok_or("missing scene state")?
             .name;
         let tick = self.player.health.tick_count;
-        if self.resources.crystal_sound.contains(name)
+        if self.resources.crystal_sound.contains(&**name)
             && tick >= self.player.last_crystal_sound_play_tick + 20
         {
             // Entity.playAmethystStepSound (the level random stands in for

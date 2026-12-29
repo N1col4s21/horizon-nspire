@@ -54,7 +54,7 @@ impl DynamicSupport {
             state
                 .properties
                 .get(name)
-                .map(String::as_str)
+                .map(|v| v.as_str())
                 .ok_or_else(|| invalid("missing dynamic support property"))
         };
         let kind = match state.name.as_str() {

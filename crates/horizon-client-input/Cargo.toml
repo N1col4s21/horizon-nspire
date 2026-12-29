@@ -17,6 +17,8 @@ arboard = { version = "3.6.1", default-features = false, features = ["wayland-da
 horizon-dualsense = { path = "../horizon-dualsense", optional = true }
 
 [features]
+# horizon-nspire: set by crates that compile some of these sources without the rest (horizon-motion-core).
+nspire-slice = []
 controllers = ["dep:horizon-dualsense"]
 
 [lints]

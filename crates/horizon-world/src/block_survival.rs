@@ -164,36 +164,36 @@ pub struct BlockSurvivalRegistry<'r> {
     solid: BoundBlockProperty,
     liquid: BoundBlockProperty,
     solid_render: BoundBlockProperty,
-    flammable: BTreeSet<BlockStateId>,
-    fence_gates: BTreeSet<BlockStateId>,
-    cactus_support: BTreeSet<BlockStateId>,
-    mushroom_light_override: BTreeSet<BlockStateId>,
+    flammable: crate::state_set::StateSet,
+    fence_gates: crate::state_set::StateSet,
+    cactus_support: crate::state_set::StateSet,
+    mushroom_light_override: crate::state_set::StateSet,
     rules: Vec<Option<Rule>>,
-    unstable_bottom_center: BTreeSet<BlockStateId>,
-    supports_bamboo: BTreeSet<BlockStateId>,
-    bound_tags: Vec<BTreeSet<BlockStateId>>,
-    cactus_flower: BTreeSet<BlockStateId>,
-    no_seagrass: BTreeSet<BlockStateId>,
-    vegetation: BTreeSet<BlockStateId>,
-    dripleaf: BTreeSet<BlockStateId>,
-    maintains_farmland: BTreeSet<BlockStateId>,
-    cocoa: BTreeSet<BlockStateId>,
-    crops: BTreeSet<BlockStateId>,
-    no_snow: BTreeSet<BlockStateId>,
-    snow_override: BTreeSet<BlockStateId>,
-    mangrove: BTreeSet<BlockStateId>,
-    hanging_mangrove: BTreeSet<BlockStateId>,
-    no_kelp: BTreeSet<BlockStateId>,
-    chorus_plant: BTreeSet<BlockStateId>,
-    chorus_flower: BTreeSet<BlockStateId>,
-    lily_pad: BTreeSet<BlockStateId>,
-    frogspawn: BTreeSet<BlockStateId>,
-    small_dripleaf: BTreeSet<BlockStateId>,
-    sugar_cane: BTreeSet<BlockStateId>,
-    sugar_cane_adjacent: BTreeSet<BlockStateId>,
+    unstable_bottom_center: crate::state_set::StateSet,
+    supports_bamboo: crate::state_set::StateSet,
+    bound_tags: Vec<crate::state_set::StateSet>,
+    cactus_flower: crate::state_set::StateSet,
+    no_seagrass: crate::state_set::StateSet,
+    vegetation: crate::state_set::StateSet,
+    dripleaf: crate::state_set::StateSet,
+    maintains_farmland: crate::state_set::StateSet,
+    cocoa: crate::state_set::StateSet,
+    crops: crate::state_set::StateSet,
+    no_snow: crate::state_set::StateSet,
+    snow_override: crate::state_set::StateSet,
+    mangrove: crate::state_set::StateSet,
+    hanging_mangrove: crate::state_set::StateSet,
+    no_kelp: crate::state_set::StateSet,
+    chorus_plant: crate::state_set::StateSet,
+    chorus_flower: crate::state_set::StateSet,
+    lily_pad: crate::state_set::StateSet,
+    frogspawn: crate::state_set::StateSet,
+    small_dripleaf: crate::state_set::StateSet,
+    sugar_cane: crate::state_set::StateSet,
+    sugar_cane_adjacent: crate::state_set::StateSet,
     fluid_tags: [u8; 5],
-    bubble_up: BTreeSet<BlockStateId>,
-    bubble_down: BTreeSet<BlockStateId>,
+    bubble_up: crate::state_set::StateSet,
+    bubble_down: crate::state_set::StateSet,
 }
 impl<'r> BlockSurvivalRegistry<'r> {
     pub fn new(
@@ -226,7 +226,7 @@ impl<'r> BlockSurvivalRegistry<'r> {
         let mut tag_indices = BTreeMap::<String, usize>::new();
         for id in 0..registry.len() {
             let state = registry.state(BlockStateId(id as u32)).unwrap();
-            let Some(rule) = definitions.rules.get(&state.name) else {
+            let Some(rule) = definitions.rules.get(state.name.as_str()) else {
                 rules.push(None);
                 continue;
             };
@@ -234,7 +234,7 @@ impl<'r> BlockSurvivalRegistry<'r> {
                 state
                     .properties
                     .get(name)
-                    .map(String::as_str)
+                    .map(|v| v.as_str())
                     .ok_or_else(|| invalid("missing survival property"))
             };
             let facing = || -> io::Result<Direction> {
@@ -428,11 +428,12 @@ impl<'r> BlockSurvivalRegistry<'r> {
                 SurvivalRule::SupportsBamboo => Rule::SupportsBamboo,
             }));
         }
-        let tag_states = |name: &str| -> io::Result<BTreeSet<BlockStateId>> {
+        let tag_states = |name: &str| -> io::Result<crate::state_set::StateSet> {
             let names = tags
                 .get(name)
                 .into_iter()
                 .flatten()
+                .map(String::as_str)
                 .collect::<BTreeSet<_>>();
             for name in &names {
                 if registry.default_state(name).is_none() {
@@ -441,7 +442,7 @@ impl<'r> BlockSurvivalRegistry<'r> {
             }
             Ok((0..registry.len())
                 .map(|i| BlockStateId(i as u32))
-                .filter(|id| names.contains(&registry.state(*id).unwrap().name))
+                .filter(|id| names.contains(registry.state(*id).unwrap().name.as_str()))
                 .collect())
         };
         let fluid_tag = |name: &str| -> io::Result<u8> {
@@ -469,7 +470,7 @@ impl<'r> BlockSurvivalRegistry<'r> {
                     let state = registry.state(*id).unwrap();
                     definitions
                         .ignition_odds
-                        .get(&state.name)
+                        .get(state.name.as_str())
                         .is_some_and(|value| *value > 0)
                         && state
                             .properties
@@ -482,7 +483,7 @@ impl<'r> BlockSurvivalRegistry<'r> {
                 .filter(|id| {
                     definitions
                         .fence_gates
-                        .contains(&registry.state(*id).unwrap().name)
+                        .contains(registry.state(*id).unwrap().name.as_str())
                 })
                 .collect(),
             cactus_support: tag_states("minecraft:supports_cactus")?,

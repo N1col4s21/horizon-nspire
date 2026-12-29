@@ -1,0 +1,112 @@
+# Touchpad Cursor and Touchpad Look: turned on in Options > Controls (keys,
+# then the pointer), then the creative inventory used with the pointer, then
+# the head turned by a finger slide. Needs the "Mobs" save (PRE mobsave-pre.fbs).
+shot /home/you/fb-kit/run/t0-title.png
+# Options, Controls, Touchpad Cursor on (keys)
+key 2 200
+wait 400
+key enter 200
+wait 2500
+key 2 200
+wait 300
+key 2 200
+wait 300
+key 2 200
+wait 300
+key 2 200
+wait 300
+key 2 200
+wait 300
+key enter 200
+wait 2000
+key 6 200
+wait 1500
+shot /home/you/fb-kit/run/t1-controls.png
+# the pointer from the middle up and right onto Touchpad Look, clicked
+touch 500 500
+wait 400
+touch 620 730
+wait 400
+untouch
+wait 600
+shot /home/you/fb-kit/run/t2-hover.png
+tpress
+wait 400
+trelease
+wait 300
+untouch
+wait 1000
+shot /home/you/fb-kit/run/t3-look-on.png
+# down onto Done, clicked
+touch 500 800
+wait 400
+touch 500 280
+wait 400
+untouch
+wait 600
+shot /home/you/fb-kit/run/t4-done-hover.png
+tpress
+wait 400
+trelease
+wait 300
+untouch
+wait 1500
+shot /home/you/fb-kit/run/t5-options.png
+key esc 200
+wait 2000
+# into the world (Singleplayer, the first world)
+key enter 200
+wait 2500
+key enter 200
+wait 60000
+shot /home/you/fb-kit/run/t6-world.png
+# the inventory: the pointer onto an item of the tab, picked up, put in the hotbar
+key e 300
+wait 3000
+shot /home/you/fb-kit/run/t7-inv.png
+touch 500 300
+wait 500
+touch 215 710
+wait 500
+untouch
+wait 800
+shot /home/you/fb-kit/run/t8-inv-hover.png
+tpress
+wait 500
+trelease
+wait 300
+untouch
+wait 800
+touch 500 600
+wait 500
+touch 481 354
+wait 500
+untouch
+wait 800
+shot /home/you/fb-kit/run/t9-carry.png
+tpress
+wait 500
+trelease
+wait 300
+untouch
+wait 1000
+shot /home/you/fb-kit/run/t10-placed.png
+key e 300
+wait 3000
+# Touchpad Look: a slide to the right turns the head right
+shot /home/you/fb-kit/run/t11-before-look.png
+touch 300 500
+wait 500
+touch 450 500
+wait 500
+touch 600 500
+wait 500
+untouch
+wait 2000
+shot /home/you/fb-kit/run/t12-after-look.png
+key esc 200
+wait 800
+key 2 200
+key 2 200
+key enter 200
+wait 8000

@@ -1,0 +1,24 @@
+[package]
+name = "rusthello"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+crate-type = ["staticlib"]
+
+[dependencies]
+libm = "=0.2.16"
+ndless-rt = { path = "../rt/ndless-rt" }
+
+[features]
+pad6m = []
+
+[profile.dev]
+panic = "abort"
+
+[profile.release]
+panic = "abort"
+opt-level = "s"
+lto = true
+codegen-units = 1
+debug = false

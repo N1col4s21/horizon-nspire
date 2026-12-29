@@ -33,6 +33,11 @@ members = [
     "crates/horizon-optifine",
     "crates/horizon-shader-api",
     "crates/horizon-release-sign",
+    # horizon-nspire
+    "crates/nspire-renderprobe",
+    "crates/horizon-render-core",
+    "crates/horizon-motion-core",
+    "crates/nspire-hudprobe",
     "xtask",
 ]
 resolver = "2"

@@ -1,0 +1,14 @@
+# After the world is up: look around and fly a bit, screenshot each step.
+shot /home/you/fb-kit/run/m0-spawn.png
+key 6 2000
+wait 1000
+shot /home/you/fb-kit/run/m1-turned.png
+key up 3000
+wait 1000
+shot /home/you/fb-kit/run/m2-forward.png
+key 8 1500
+wait 1000
+shot /home/you/fb-kit/run/m3-lookup.png
+key esc 300
+wait 2000
+shot /home/you/fb-kit/run/m4-quit.png

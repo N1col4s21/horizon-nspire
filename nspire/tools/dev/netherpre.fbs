@@ -1,0 +1,6 @@
+mkdir /Horizon/hzr
+mkdir /Horizon/hzr/saves
+mkdir /Horizon/hzr/saves/Nether
+put /home/you/fb-kit/nethersave/level.dat.tns /Horizon/hzr/saves/Nether/level.dat.tns
+wait 1500
+key esc

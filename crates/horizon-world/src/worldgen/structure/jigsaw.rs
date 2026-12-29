@@ -534,6 +534,11 @@ impl Pools {
             decoded: RwLock::new(HashMap::new()),
         }
     }
+    /// horizon-nspire: the decoded pools (and with them the templates of
+    /// their elements) let go; starts already built keep what they use.
+    pub fn nspire_forget(&self) {
+        self.decoded.write().unwrap().clear();
+    }
     pub fn get(
         &self,
         name: &str,

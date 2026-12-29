@@ -142,6 +142,23 @@ impl Tree {
         tree.index_recipes();
         tree
     }
+    /// horizon-nspire: the tree from one map of advancement id -> its JSON
+    /// (the calculator can't walk the data folders).
+    pub fn nspire_from_json(json: BTreeMap<String, Value>) -> Tree {
+        let mut tree = Tree::default();
+        for (id, v) in json {
+            if let Some(a) = parse(&id, &v) {
+                let index = tree.list.len();
+                for (ci, c) in a.criteria.iter().enumerate() {
+                    tree.by_trigger.entry(c.trigger.clone()).or_default().push((index, ci));
+                }
+                tree.by_id.insert(id, index);
+                tree.list.push(a);
+            }
+        }
+        tree.index_recipes();
+        tree
+    }
     /// Index the `recipe_unlocked` criteria by recipe: a grant that unlocks
     /// twenty recipes tested every one of the ~1,300 recipe advancements'
     /// criteria for each (several ms in one tick).

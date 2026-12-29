@@ -40,8 +40,8 @@ impl<'r> FluidRegistry<'r> {
                 Ok(FluidBlock {
                     id,
                     fluid: FluidState::from_block(s)?,
-                    blocks_flow: blocks_flow.contains(&s.name),
-                    ice: ice.contains(&s.name),
+                    blocks_flow: blocks_flow.contains(s.name.as_str()),
+                    ice: ice.contains(s.name.as_str()),
                 })
             })
             .collect::<io::Result<Vec<_>>>()?;

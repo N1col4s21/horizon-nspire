@@ -164,7 +164,7 @@ impl WaterlogInWorldWater {
         }
         let mut set = state.clone();
         set.properties
-            .insert("waterlogged".into(), water.to_string());
+            .insert("waterlogged".into(), water.to_string().into());
         Ok(Some(BlockInfo {
             state: registry.id(&set).unwrap_or(info.state),
             ..info
@@ -208,7 +208,7 @@ impl MineshaftSkyView {
                 let mut set = rail.clone();
                 let water = world_water(world, registry, info.pos)?;
                 set.properties
-                    .insert("waterlogged".into(), water.to_string());
+                    .insert("waterlogged".into(), water.to_string().into());
                 return Ok(Some(BlockInfo {
                     state: registry.id(&set).unwrap_or(info.state),
                     ..info

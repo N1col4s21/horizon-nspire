@@ -224,6 +224,80 @@ impl<'r> CachedCollisionRegistry<'r> {
             canonical_identities,
         })
     }
+    /// horizon-nspire: the decoded cache for the calculator, where parsing
+    /// cached-collision.nbt doesn't fit in memory. Each distinct grid once;
+    /// every entry as `from_table` builds it: a canonical singleton, a grid's
+    /// first shape, or a fresh identity sharing an earlier grid's storage.
+    pub fn nspire_pack(&self, w: &mut horizon_core::pack::Writer) {
+        w.tag("cached-collision");
+        let singletons = [VoxelShape::empty(), VoxelShape::block()];
+        let mut grids: Vec<&VoxelShape> = Vec::new();
+        w.len(self.shapes.len());
+        for shape in &self.shapes {
+            if let Some(i) = singletons.iter().position(|s| s.same_identity(shape)) {
+                w.u8(i as u8);
+            } else if let Some(i) = singletons.iter().position(|s| s.nspire_same_storage(shape)) {
+                w.u8(2 + i as u8);
+            } else if let Some(g) = grids.iter().position(|g| g.nspire_same_storage(shape)) {
+                w.u8(4);
+                w.u32(g as u32);
+            } else {
+                w.u8(5);
+                shape.nspire_pack(w);
+                let (min, max) = shape.discrete_bounds();
+                min.iter().chain(&max).for_each(|v| w.i32(*v));
+                grids.push(shape);
+            }
+        }
+        w.seq(&self.state_shapes, |w, v| w.i32(*v));
+        w.u32(self.grid_count as u32);
+        w.bool(self.canonical_identities);
+    }
+    pub fn nspire_unpack(
+        r: &mut horizon_core::pack::Reader,
+        registry: &'r BlockRegistry,
+    ) -> horizon_core::pack::Result<Self> {
+        use horizon_core::pack::PackError;
+        r.tag("cached-collision")?;
+        let singletons = [VoxelShape::empty(), VoxelShape::block()];
+        let mut grids: Vec<VoxelShape> = Vec::new();
+        let count = r.len()?;
+        let mut shapes = Vec::with_capacity(count);
+        for _ in 0..count {
+            shapes.push(match r.u8()? {
+                k @ 0..=1 => singletons[k as usize].clone(),
+                k @ 2..=3 => singletons[k as usize - 2].fresh_identity(),
+                4 => grids
+                    .get(r.u32()? as usize)
+                    .ok_or_else(|| PackError("collision grid index".into()))?
+                    .fresh_identity(),
+                5 => {
+                    let shape = VoxelShape::nspire_unpack(r)?;
+                    let mut b = [0i32; 6];
+                    for v in &mut b {
+                        *v = r.i32()?;
+                    }
+                    let shape = shape
+                        .with_discrete_bounds([b[0], b[1], b[2]], [b[3], b[4], b[5]])
+                        .map_err(|e| PackError(format!("collision bounds: {e}")))?;
+                    grids.push(shape.clone());
+                    shape
+                }
+                k => return Err(PackError(format!("collision entry kind {k}"))),
+            });
+        }
+        let state_shapes = r.seq(|r| r.i32())?;
+        if state_shapes.len() != registry.len() {
+            return Err(PackError("collision cache is for another registry".into()));
+        }
+        Ok(Self {
+            registry,
+            shapes,
+            state_shapes,
+            grid_count: r.u32()? as usize,
+            canonical_identities: r.bool()?,
+        })
+    }
     /// Older exports omit native canonical identities. Such imports retain their
     /// local alias graph but cannot support identity-dependent world iteration.
     pub fn has_canonical_identities(&self) -> bool {

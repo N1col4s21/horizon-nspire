@@ -118,7 +118,7 @@ impl TreeDecoder<'_, '_> {
         }
         Ok(value)
     }
-    pub fn block_set(&self, raw: &RawValue) -> Result<Arc<BTreeSet<BlockStateId>>, DecodeError> {
+    pub fn block_set(&self, raw: &RawValue) -> Result<Arc<crate::state_set::StateSet>, DecodeError> {
         super::block_predicate::PredicateBlockResolver::predicate_block_set(
             self.bindings,
             raw.get(),
@@ -224,8 +224,8 @@ impl FeatureSize {
 
 #[derive(Clone, Debug)]
 struct MangroveRoots {
-    can_grow_through: Arc<BTreeSet<BlockStateId>>,
-    muddy_roots_in: Arc<BTreeSet<BlockStateId>>,
+    can_grow_through: Arc<crate::state_set::StateSet>,
+    muddy_roots_in: Arc<crate::state_set::StateSet>,
     muddy_roots_provider: BlockStateProvider,
     max_root_width: i32,
     max_root_length: i32,

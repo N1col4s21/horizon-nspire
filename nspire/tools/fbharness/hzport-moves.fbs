@@ -1,0 +1,13 @@
+# After the world is built: look around, fly, screenshot each step.
+shot /home/you/fb-kit/run/m0-spawn.png
+key 6 1500
+wait 1500
+shot /home/you/fb-kit/run/m1-turned.png
+key up 2000
+wait 1500
+shot /home/you/fb-kit/run/m2-forward.png
+key 2 800
+wait 1500
+shot /home/you/fb-kit/run/m3-lookdown.png
+key esc 300
+wait 2000

@@ -1,0 +1,7 @@
+wait 100000
+shot /home/you/fb-kit/fr2-100.png
+wait 100000
+shot /home/you/fb-kit/fr2-200.png
+wait 100000
+shot /home/you/fb-kit/fr2-300.png
+save /home/you/fb-kit/fr2.snap

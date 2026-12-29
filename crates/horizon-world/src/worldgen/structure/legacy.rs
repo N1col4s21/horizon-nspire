@@ -238,14 +238,14 @@ impl PieceContext<'_> {
             .registry
             .state(state)
             .and_then(|s| s.properties.get(key))
-            .map(String::as_str)
+            .map(|v| v.as_str())
     }
     pub fn with_property(&self, state: BlockStateId, key: &str, value: &str) -> BlockStateId {
         let Some(mut descriptor) = self.resources.registry.state(state).cloned() else {
             return state;
         };
-        if let Some(slot) = descriptor.properties.get_mut(key) {
-            *slot = value.to_owned();
+        if descriptor.properties.contains_key(key) {
+            descriptor.properties.insert(key.into(), value.into());
         }
         self.resources.registry.id(&descriptor).unwrap_or(state)
     }
@@ -282,16 +282,14 @@ pub fn state(
     let registry = resources.registry;
     let mut descriptor = BlockState {
         name: if name.contains(':') {
-            name.to_owned()
+            name.into()
         } else {
-            format!("minecraft:{name}")
+            format!("minecraft:{name}").into()
         },
         properties: Default::default(),
     };
     for (k, v) in properties {
-        descriptor
-            .properties
-            .insert((*k).to_owned(), (*v).to_owned());
+        descriptor.properties.insert((*k).into(), (*v).into());
     }
     registry
         .resolve(&descriptor)

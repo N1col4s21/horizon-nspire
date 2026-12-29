@@ -111,7 +111,7 @@ impl<'r> BlockPlacementBindings<'r> {
             let id = BlockStateId(index as u32);
             let state = registry.state(id).unwrap();
             defaults.push(default(&state.name)?);
-            let kind = if double_plants.contains(&state.name) {
+            let kind = if double_plants.contains(state.name.as_str()) {
                 let waterlogged = state.properties.contains_key("waterlogged");
                 let mut halves = [[id; 2]; 2];
                 for (half, values) in halves.iter_mut().enumerate() {
@@ -138,21 +138,21 @@ impl<'r> BlockPlacementBindings<'r> {
                     waterlogged,
                 });
                 Placement::Double(selected)
-            } else if mossy_carpets.contains(&state.name) {
+            } else if mossy_carpets.contains(state.name.as_str()) {
                 Placement::Moss
             } else {
                 Placement::Single
             };
             kinds.push(kind);
             let value = if state.name == "minecraft:pale_moss_carpet" {
-                let bottom = match state.properties.get("bottom").map(String::as_str) {
+                let bottom = match state.properties.get("bottom").map(|v| v.as_str()) {
                     Some("true") => true,
                     Some("false") => false,
                     _ => return Err(invalid("invalid moss bottom")),
                 };
                 let mut sides = [0; 4];
                 for (slot, name) in sides.iter_mut().zip(SIDE_NAMES) {
-                    *slot = match state.properties.get(name).map(String::as_str) {
+                    *slot = match state.properties.get(name).map(|v| v.as_str()) {
                         Some("none") => 0,
                         Some("low") => 1,
                         Some("tall") => 2,

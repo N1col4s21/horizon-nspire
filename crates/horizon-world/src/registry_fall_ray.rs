@@ -51,7 +51,7 @@ impl<'s, 'r> FallRayRegistry<'s, 'r> {
         for i in 0..registry.len() {
             let state = registry.state(BlockStateId(i as u32)).unwrap();
             states.push(State {
-                reset: reset_blocks.contains(&state.name),
+                reset: reset_blocks.contains(state.name.as_str()),
                 portal: match state.name.as_str() {
                     "minecraft:end_gateway" => Some(ResetPortal::EndGateway),
                     "minecraft:end_portal" => Some(ResetPortal::EndPortal),

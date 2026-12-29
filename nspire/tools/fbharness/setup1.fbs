@@ -1,0 +1,11 @@
+# From booted.snap: get through the first-run dialogs.
+key enter
+wait 3000
+shot /home/you/fb-kit/s1.png
+key enter
+wait 3000
+shot /home/you/fb-kit/s2.png
+key enter
+wait 3000
+shot /home/you/fb-kit/s3.png
+save /home/you/fb-kit/setup1.snap

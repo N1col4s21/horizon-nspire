@@ -1,0 +1,7 @@
+# From setup2.snap ("Document Received" for the installer): open it.
+key enter
+wait 8000
+shot /home/you/fb-kit/n1.png
+wait 8000
+shot /home/you/fb-kit/n2.png
+save /home/you/fb-kit/setup3.snap

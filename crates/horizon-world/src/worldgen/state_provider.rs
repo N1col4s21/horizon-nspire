@@ -38,7 +38,7 @@ pub struct StateProviderBindings<'r> {
     rotations: OnceLock<Result<Rotations, String>>,
     integers: BTreeSet<(String, String)>,
     properties: OnceLock<Result<Arc<StateProperties>, String>>,
-    predicate_states: OnceLock<BTreeMap<BlockStateId, Arc<BTreeSet<BlockStateId>>>>,
+    predicate_states: OnceLock<BTreeMap<BlockStateId, Arc<crate::state_set::StateSet>>>,
 }
 impl<'r> StateProviderBindings<'r> {
     pub fn registry(&self) -> &'r BlockRegistry {
@@ -86,9 +86,9 @@ impl<'r> StateProviderBindings<'r> {
             .map_err(|e| DecodeError::Registry(e.to_string()))?;
         let mut blocks = BTreeMap::new();
         for index in 0..registry.len() {
-            let name = &registry.state(BlockStateId(index as u32)).unwrap().name;
+            let name = registry.state(BlockStateId(index as u32)).unwrap().name.as_str();
             blocks
-                .entry(name.clone())
+                .entry(name.to_string())
                 .or_insert_with(|| registry.default_state(name).unwrap());
         }
         let mut bound_tags = BTreeMap::new();
@@ -204,14 +204,14 @@ impl PredicateBlockResolver for StateProviderBindings<'_> {
     ) -> Result<super::fluid_predicate::BoundFluidSet, DecodeError> {
         self.fluids.resolve(json)
     }
-    fn predicate_block_set(&self, json: &str) -> Result<Arc<BTreeSet<BlockStateId>>, DecodeError> {
+    fn predicate_block_set(&self, json: &str) -> Result<Arc<crate::state_set::StateSet>, DecodeError> {
         let raw: Box<RawValue> = serde_json::from_str(json)?;
         let defaults = self.block_set(&raw)?;
         let states = self.predicate_states.get_or_init(|| {
-            let mut states = BTreeMap::<BlockStateId, BTreeSet<BlockStateId>>::new();
+            let mut states = BTreeMap::<BlockStateId, crate::state_set::StateSet>::new();
             for id in 0..self.registry.len() {
                 let id = BlockStateId(id as u32);
-                let default = self.blocks[&self.registry.state(id).unwrap().name];
+                let default = self.blocks[self.registry.state(id).unwrap().name.as_str()];
                 states.entry(default).or_default().insert(id);
             }
             states
@@ -557,9 +557,9 @@ fn rotation_table(registry: &BlockRegistry) -> Result<Rotations, String> {
         for name in ["axis", "facing"] {
             if let Some(value) = state.properties.get(name) {
                 values
-                    .entry((state.name.clone(), name.into()))
+                    .entry((state.name.to_string(), name.into()))
                     .or_default()
-                    .insert(value.clone());
+                    .insert(value.to_string());
             }
         }
     }
@@ -569,8 +569,8 @@ fn rotation_table(registry: &BlockRegistry) -> Result<Rotations, String> {
     let mut result = Vec::with_capacity(registry.len());
     for index in 0..registry.len() {
         let state = registry.state(BlockStateId(index as u32)).unwrap();
-        let full_axis = values.get(&(state.name.clone(), "axis".into())) == Some(&axis);
-        let directions = values.get(&(state.name.clone(), "facing".into()));
+        let full_axis = values.get(&(state.name.to_string(), "axis".into())) == Some(&axis);
+        let directions = values.get(&(state.name.to_string(), "facing".into()));
         let mut rotated = [BlockStateId(index as u32); 6];
         for (direction, name) in DIRECTIONS.iter().enumerate() {
             let mut value = state.clone();

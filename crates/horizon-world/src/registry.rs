@@ -120,7 +120,7 @@ impl BlockRegistry {
             }
             result.defaults.insert(name, BlockStateId(id as u32));
         }
-        let names: BTreeSet<_> = result.states.iter().map(|s| &s.name).collect();
+        let names: BTreeSet<_> = result.states.iter().map(|s| s.name.as_str()).collect();
         if names.len() != result.defaults.len()
             || names
                 .iter()

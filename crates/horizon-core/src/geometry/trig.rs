@@ -16,11 +16,49 @@ pub fn sine_table() -> &'static [f32] {
             .into_boxed_slice()
     })
 }
+/// horizon-nspire: the table's first quarter (0..=16384), from which every
+/// entry follows by the sine's symmetry: 64 KB where the whole table takes
+/// 256 KB of the calculator's heap. The entries are the same floats but one:
+/// entry 32768 (sin pi, 1.2246469e-16 where the quarter gives -0), which
+/// `entry` computes as the table does. `nspire_quarter_matches` checks all
+/// 65,536 against the whole table.
+pub fn nspire_quarter_entry(i: usize) -> f32 {
+    static QUARTER: OnceLock<Box<[f32]>> = OnceLock::new();
+    let t = QUARTER.get_or_init(|| {
+        (0..=16384)
+            .map(|i| (i as f64 / SCALE).sin() as f32)
+            .collect::<Vec<_>>()
+            .into_boxed_slice()
+    });
+    if i == 32768 {
+        return (32768.0 / SCALE).sin() as f32;
+    }
+    let q = i & 16383;
+    match (i >> 14) & 3 {
+        0 => t[q],
+        1 => t[16384 - q],
+        2 => -t[q],
+        _ => -t[16384 - q],
+    }
+}
+/// Whether the quarter table gives every entry of the whole one, bit for bit.
+pub fn nspire_quarter_matches() -> bool {
+    let whole = sine_table();
+    (0..65536).all(|i| nspire_quarter_entry(i).to_bits() == whole[i].to_bits())
+}
+#[cfg(not(target_os = "horizon"))]
+fn entry(i: usize) -> f32 {
+    sine_table()[i]
+}
+#[cfg(target_os = "horizon")]
+fn entry(i: usize) -> f32 {
+    nspire_quarter_entry(i)
+}
 pub fn sin(angle: f64) -> f32 {
-    sine_table()[((angle * SCALE) as i64 & 65535) as usize]
+    entry(((angle * SCALE) as i64 & 65535) as usize)
 }
 pub fn cos(angle: f64) -> f32 {
-    sine_table()[((angle * SCALE + 16384.0) as i64 & 65535) as usize]
+    entry(((angle * SCALE + 16384.0) as i64 & 65535) as usize)
 }
 
 /// `Mth.atan2`: vanilla's table-driven arctangent.

@@ -46,7 +46,7 @@ pub struct Interaction {
 
 fn state(name: &str, level: Option<u8>) -> BlockState {
     BlockState {
-        name: name.to_owned(),
+        name: horizon_world::intern::Sym::new(name),
         properties: level
             .map(|l| ("level".to_owned(), l.to_string()))
             .into_iter()
@@ -115,7 +115,7 @@ fn lowered(cauldron: &BlockState) -> BlockState {
     } else {
         let mut next = cauldron.clone();
         next.properties
-            .insert("level".into(), (level - 1).to_string());
+            .insert("level".into(), (level - 1).to_string().into());
         next
     }
 }
@@ -280,7 +280,7 @@ pub fn interact(
             let mut next = cauldron.clone();
             // BlockState.cycle on a 1..=3 property
             next.properties
-                .insert("level".into(), (level % 3 + 1).to_string());
+                .insert("level".into(), (level % 3 + 1).to_string().into());
             changed(next, Some("minecraft:item.bottle.empty"), "use_cauldron")
         }
         ("water", name)

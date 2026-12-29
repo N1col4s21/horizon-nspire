@@ -927,7 +927,7 @@ impl BlockEntityAnims {
             .map(|id| {
                 registry
                     .state(horizon_world::registry::BlockStateId(id))
-                    .and_then(|s| ticker(&s.name, |k| s.properties.get(k).cloned()))
+                    .and_then(|s| ticker(&s.name, |k| s.properties.get(k).map(|v| v.to_string())))
             })
             .collect();
         self.present_revision = None;

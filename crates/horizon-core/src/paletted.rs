@@ -133,6 +133,29 @@ thread_local! {
     /// cleared again before it returns.
     static DENSE_IDS: std::cell::RefCell<Vec<u32>> = const { std::cell::RefCell::new(Vec::new()) };
 }
+/// horizon-nspire: the palette table made for values below `len` at once
+/// (exactly: grown value by value it doubled), so that later palettes never
+/// need a new block for it.
+pub fn nspire_reserve_scratch(len: usize) {
+    DENSE_IDS.with(|t| {
+        if let Ok(mut t) = t.try_borrow_mut()
+            && t.len() < len
+        {
+            let more = len - t.len();
+            t.reserve_exact(more);
+            t.resize(len, 0);
+        }
+    });
+}
+/// horizon-nspire: the palette table given back (it is all zeros between
+/// uses); the next palette makes it again. Left alone while in use.
+pub fn nspire_release_scratch() {
+    DENSE_IDS.with(|t| {
+        if let Ok(mut t) = t.try_borrow_mut() {
+            *t = Vec::new();
+        }
+    });
+}
 /// The distinct `values` in first-occurrence order and each value's index in
 /// them. A run of one value (most of a section) is matched once, a scan finds
 /// up to 16 distinct values faster than any lookup, and past that a table

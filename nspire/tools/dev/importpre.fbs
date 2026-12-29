@@ -1,0 +1,8 @@
+mkdir /Horizon/hzr
+mkdir /Horizon/hzr/saves
+mkdir /Horizon/hzr/saves/NewWorld
+put /home/you/hz-import/NewWorld/level.dat.tns /Horizon/hzr/saves/NewWorld/level.dat.tns
+put /home/you/hz-import/NewWorld/chunks.tns /Horizon/hzr/saves/NewWorld/chunks.tns
+put /home/you/hz-import/NewWorld/meshes.tns /Horizon/hzr/saves/NewWorld/meshes.tns
+wait 1500
+key esc

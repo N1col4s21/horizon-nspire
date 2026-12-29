@@ -8,8 +8,10 @@ use std::{
     fs,
     path::{Path, PathBuf},
 };
+#[cfg(not(feature = "nspire-slice"))]
 use wgpu::util::DeviceExt;
 
+#[cfg(not(feature = "nspire-slice"))]
 mod pack_text;
 
 /// A sprite's atlas region, and its size in GUI pixels: the size of the
@@ -82,7 +84,11 @@ pub struct HudAtlas {
     pub glint_armor: (Vec<u8>, u32, u32),
     /// A resource pack's own `core/text` shader for the GUI's text, translated;
     /// none draws the text natively.
+    #[cfg(not(feature = "nspire-slice"))]
     pub text_shader: Option<std::sync::Arc<horizon_shaders::CoreProgram>>,
+    /// horizon-nspire: the calculator draws the GUI's text natively.
+    #[cfg(feature = "nspire-slice")]
+    pub text_shader: Option<std::sync::Arc<()>>,
     white: Rect,
 }
 /// Atlas rows reserved for glyphs rasterized at run time.
@@ -304,6 +310,44 @@ fn atlas_sprites(root: &Path, packed: &[PackedImage]) -> (Vec<PackedImage>, Vec<
 pub const MISSING_SPRITE: &str = "horizon/missing";
 
 impl HudAtlas {
+    /// horizon-nspire: the calculator's atlas. The sprite map is the PC-built
+    /// atlas's (UVs into a `width` x `height` atlas whose pixels the calculator
+    /// keeps itself, sprite by sprite); the bitmap fonts load from `root`
+    /// with their sheets left out of the map, so their glyphs arrive as
+    /// `HudBatch::patches` in the glyph region from `glyph_region` down.
+    #[cfg(feature = "nspire-slice")]
+    pub fn nspire_new(
+        root: &Path,
+        (width, height): (u32, u32),
+        glyph_region: u32,
+        sprites: HashMap<String, Rect>,
+    ) -> Result<Self> {
+        let white = *sprites.get("horizon/white").ok_or("atlas without horizon/white")?;
+        let no_sheets: HashMap<String, Rect> = HashMap::new();
+        let font = crate::font::Font::load(
+            root,
+            &no_sheets,
+            &[],
+            (width, height),
+            (glyph_region, height - glyph_region),
+            white,
+        );
+        Ok(Self {
+            pixels: Vec::new(),
+            width,
+            height,
+            sprites,
+            object_skins: HashMap::new(),
+            translucent: HashSet::new(),
+            flags: HashMap::new(),
+            sprite_animations: Vec::new(),
+            glint: (vec![0; 4], 1, 1),
+            glint_armor: (vec![0; 4], 1, 1),
+            text_shader: None,
+            font,
+            white,
+        })
+    }
     /// A sprite, or the missing one when the atlas has no such sprite (an
     /// effect without its icon), as a stitched atlas answers.
     pub fn sprite_or_missing(&self, name: &str) -> Option<Rect> {
@@ -364,7 +408,10 @@ impl HudAtlas {
             ],
             true,
         )?;
-        atlas.text_shader = pack_text::load(root, defaults);
+        #[cfg(not(feature = "nspire-slice"))]
+        {
+            atlas.text_shader = pack_text::load(root, defaults);
+        }
         Ok(atlas)
     }
     /// Empty slots written at run time: map textures (game/maps.rs), the
@@ -1483,6 +1530,9 @@ impl HudBatch {
         use crate::text::InlineObject;
         let tint = rgba(255, 255, 255, alpha);
         match object {
+            #[cfg(feature = "nspire-slice")]
+            InlineObject::Player { .. } => {}
+            #[cfg(not(feature = "nspire-slice"))]
             InlineObject::Player { profile, hat, .. } => {
                 let id = crate::skins::parse_profile(profile).id;
                 let name = inline_profile_name(profile);
@@ -1568,6 +1618,12 @@ fn inline_profile_name(profile: &serde_json::Value) -> Option<&str> {
         .or_else(|| profile.get("name").and_then(serde_json::Value::as_str))
 }
 
+/// The wgpu renderer of the batches (horizon-nspire: not on the calculator,
+/// which rasterizes them itself).
+#[cfg(not(feature = "nspire-slice"))]
+mod renderer {
+    use super::*;
+    use wgpu::util::DeviceExt;
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 struct HudUniform {
@@ -2095,6 +2151,10 @@ impl HudRenderer {
         }
     }
 }
+
+}
+#[cfg(not(feature = "nspire-slice"))]
+pub use renderer::*;
 
 #[cfg(test)]
 mod tests {

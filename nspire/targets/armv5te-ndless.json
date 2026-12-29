@@ -1,0 +1,28 @@
+{
+  "arch": "arm",
+  "abi": "eabi",
+  "cpu": "arm926ej-s",
+  "c-enum-min-bits": 8,
+  "crt-objects-fallback": "false",
+  "data-layout": "e-m:e-p:32:32-Fi8-i64:64-v128:64:128-a:0:32-n32-S64",
+  "env": "newlib",
+  "os": "horizon",
+  "vendor": "nintendo",
+  "target-family": ["unix"],
+  "features": "+soft-float,+strict-align,+v5te",
+  "llvm-floatabi": "soft",
+  "llvm-target": "armv5te-none-eabi",
+  "max-atomic-width": 64,
+  "has-thread-local": false,
+  "linker": "nspire-gcc",
+  "linker-flavor": "gnu-cc",
+  "panic-strategy": "abort",
+  "relocation-model": "static",
+  "target-pointer-width": 32,
+  "metadata": {
+    "description": "TI-Nspire CX / CX II under Ndless (ARM926EJ-S, newlib, single-threaded)",
+    "host_tools": false,
+    "std": true,
+    "tier": 3
+  }
+}

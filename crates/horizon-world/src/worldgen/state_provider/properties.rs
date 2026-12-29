@@ -34,7 +34,7 @@ impl StateProperties {
         for index in 0..registry.len() {
             let id = BlockStateId(index as u32);
             grouped
-                .entry(registry.state(id).unwrap().name.clone())
+                .entry(registry.state(id).unwrap().name.to_string())
                 .or_default()
                 .push(id);
         }
@@ -62,9 +62,9 @@ impl StateProperties {
                     if value != initial && stride.is_none() {
                         stride = Some(index);
                     }
-                    if !lookup.contains_key(value) {
-                        lookup.insert(value.clone(), values.len());
-                        values.push(value.clone());
+                    if !lookup.contains_key(value.as_str()) {
+                        lookup.insert(value.to_string(), values.len());
+                        values.push(value.to_string());
                     }
                 }
                 let stride = stride.unwrap_or(1);
@@ -75,7 +75,7 @@ impl StateProperties {
                         return Err("non-Cartesian property state order".into());
                     }
                 }
-                let integer = integers.contains(&(name.clone(), property.clone()));
+                let integer = integers.contains(&(name.to_string(), property.to_string()));
                 // In the pinned registry these signatures uniquely identify
                 // Java Property.equals families; the native harness checks this.
                 let signature = (
@@ -102,7 +102,7 @@ impl StateProperties {
                 };
                 properties.push(Property {
                     identity,
-                    name: property.clone(),
+                    name: property.to_string(),
                     values,
                     lookup,
                     numeric,

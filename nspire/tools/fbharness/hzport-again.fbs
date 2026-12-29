@@ -1,0 +1,66 @@
+# Memory across worlds: create a world (trees), Save and Quit, reopen it, Save and Quit, Quit Game; the log shows the heap back at the title and at exit.
+shot /home/you/fb-kit/run/w0-title.png
+key enter 200
+wait 1500
+shot /home/you/fb-kit/run/w1-select-empty.png
+key enter 200
+wait 1500
+shot /home/you/fb-kit/run/w2-create.png
+key 2 200
+key 2 200
+key 2 200
+key del 200
+key del 200
+key del 200
+key del 200
+key del 200
+key del 200
+key del 200
+key del 200
+key del 200
+type Calc
+wait 500
+shot /home/you/fb-kit/run/w3-named.png
+key tab 200
+key enter 200
+key enter 200
+wait 500
+shot /home/you/fb-kit/run/w4-creative.png
+key 2 200
+key 2 200
+key 2 200
+key enter 200
+wait 200000
+shot /home/you/fb-kit/run/w5-game.png
+key w 1200
+key esc 200
+wait 600
+key 2 200
+key 2 200
+key enter 200
+wait 5000
+key enter 200
+wait 2500
+shot /home/you/fb-kit/run/w6-select-list.png
+key enter 200
+wait 120000
+shot /home/you/fb-kit/run/w7-reopened.png
+key esc 200
+wait 600
+key 2 200
+key 2 200
+key enter 200
+wait 5000
+key esc 200
+wait 800
+key 2 200
+key 2 200
+key enter 200
+wait 2000
+shot /home/you/fb-kit/run/w8-title-again.png
+key 2 200
+key 2 200
+key 2 200
+key enter 200
+wait 4000
+shot /home/you/fb-kit/run/w9-after-quit.png

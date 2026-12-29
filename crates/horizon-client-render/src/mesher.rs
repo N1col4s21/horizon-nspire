@@ -98,6 +98,11 @@ impl TerrainVertex {
     pub fn uv(&self) -> [f32; 2] {
         self.uv.map(|v| f32::from(v) / UV_STEPS)
     }
+    /// horizon-nspire: the UV as stored, `UV_STEPS` per unit, for a renderer
+    /// without floating point.
+    pub fn uv_raw(&self) -> [u16; 2] {
+        self.uv
+    }
 }
 #[cfg(test)]
 mod vertex_tests {
@@ -321,10 +326,10 @@ impl SectionMesh {
 pub const ALL_VISIBLE: u64 = (1 << 36) - 1;
 /// VisGraph.resolve: flood fill non-opaque cells and connect the faces each region touches.
 #[cfg(test)]
-fn visibility(pad: &Padded, info: &[Info]) -> u64 {
+fn visibility(pad: &Padded, info: &InfoTable) -> u64 {
     visibility_reusing(pad, info, &mut Vec::new())
 }
-fn visibility_reusing(pad: &Padded, info: &[Info], stack: &mut Vec<usize>) -> u64 {
+fn visibility_reusing(pad: &Padded, info: &InfoTable, stack: &mut Vec<usize>) -> u64 {
     // The all-visible shortcut can leave a partially filled stack behind.
     stack.clear();
     // Opaque cells are already visited: resolve each state's opacity once,
@@ -418,7 +423,7 @@ fn visibility_reusing(pad: &Padded, info: &[Info], stack: &mut Vec<usize>) -> u6
 mod particle_tests;
 #[cfg(test)]
 mod visibility_tests;
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Tint {
     None,
     Grass,
@@ -435,7 +440,7 @@ enum Tint {
     Stem(u8),
 }
 /// Per-state data the mesher needs on every block, flattened for speed.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 struct Info {
     /// `isSolidRender`.
     solid: bool,
@@ -486,8 +491,63 @@ pub struct MeshFacts {
     pub overlay: bool,
     pub tint_sources: u8,
 }
+/// horizon-nspire: the per-state `Info` as its distinct rows and a row index
+/// per state. 35,723 states have only ~400 distinct rows, so this is ~100 KB
+/// where a row per state took ~3 MiB.
+struct InfoTable {
+    rows: Vec<Info>,
+    index: Vec<u16>,
+}
+/// Builds an `InfoTable` row by row, so a row per state never exists at once
+/// (on the calculator one such 2.9 MB block didn't fit).
+struct InfoTableBuilder {
+    seen: std::collections::HashMap<String, u16>,
+    table: InfoTable,
+}
+impl InfoTableBuilder {
+    fn new(states: usize) -> Self {
+        Self {
+            seen: std::collections::HashMap::new(),
+            table: InfoTable {
+                rows: Vec::new(),
+                index: Vec::with_capacity(states),
+            },
+        }
+    }
+    fn push(&mut self, info: Info) {
+        let rows = &mut self.table.rows;
+        let row = *self.seen.entry(format!("{info:?}")).or_insert_with(|| {
+            rows.push(info);
+            u16::try_from(rows.len() - 1).expect("over 65,536 distinct mesher rows")
+        });
+        self.table.index.push(row);
+    }
+    fn finish(mut self) -> InfoTable {
+        self.table.rows.shrink_to_fit();
+        self.table
+    }
+}
+impl InfoTable {
+    #[inline]
+    fn get(&self, state: usize) -> Option<&Info> {
+        self.index.get(state).map(|&row| &self.rows[row as usize])
+    }
+    fn len(&self) -> usize {
+        self.index.len()
+    }
+    fn iter(&self) -> impl Iterator<Item = &Info> + '_ {
+        self.index.iter().map(|&row| &self.rows[row as usize])
+    }
+}
+impl std::ops::Index<usize> for InfoTable {
+    type Output = Info;
+    #[inline]
+    fn index(&self, state: usize) -> &Info {
+        &self.rows[self.index[state] as usize]
+    }
+}
 pub struct MeshTables {
-    info: Vec<Info>,
+    info: InfoTable,
     pub visibility: FaceVisibility,
     water_still: u16,
     water_flow: u16,
@@ -508,7 +568,149 @@ fn redstone_color(power: u8) -> u32 {
     let b = (f * f * 0.6 - 0.7).clamp(0.0, 1.0);
     ((r * 255.0) as u32) << 16 | ((g * 255.0) as u32) << 8 | (b * 255.0) as u32
 }
+impl Tint {
+    fn nspire_pack(&self, w: &mut horizon_core::pack::Writer) {
+        let (tag, v) = match *self {
+            Tint::None => (0, 0),
+            Tint::Grass => (1, 0),
+            Tint::GrassBlock => (2, 0),
+            Tint::TallGrassUpper => (3, 0),
+            Tint::SugarCane => (4, 0),
+            Tint::LilyPad => (5, 0),
+            Tint::Foliage => (6, 0),
+            Tint::DryFoliage => (7, 0),
+            Tint::Water => (8, 0),
+            Tint::Constant(c) => (9, c),
+            Tint::Redstone(p) => (10, u32::from(p)),
+            Tint::Stem(a) => (11, u32::from(a)),
+        };
+        w.u8(tag);
+        w.u32(v);
+    }
+    fn nspire_unpack(r: &mut horizon_core::pack::Reader) -> horizon_core::pack::Result<Self> {
+        let (tag, v) = (r.u8()?, r.u32()?);
+        Ok(match tag {
+            0 => Tint::None,
+            1 => Tint::Grass,
+            2 => Tint::GrassBlock,
+            3 => Tint::TallGrassUpper,
+            4 => Tint::SugarCane,
+            5 => Tint::LilyPad,
+            6 => Tint::Foliage,
+            7 => Tint::DryFoliage,
+            8 => Tint::Water,
+            9 => Tint::Constant(v),
+            10 => Tint::Redstone(v as u8),
+            11 => Tint::Stem(v as u8),
+            t => return Err(horizon_core::pack::PackError(format!("tint {t}"))),
+        })
+    }
+}
+impl Info {
+    fn nspire_pack(&self, w: &mut horizon_core::pack::Writer) {
+        for b in [self.solid, self.full, self.permeable] {
+            w.bool(b);
+        }
+        w.f32(self.shade);
+        w.u8(self.emission);
+        w.u8(self.tier);
+        w.bool(self.emissive);
+        self.fluid.nspire_pack(w);
+        w.bool(self.model);
+        w.bool(self.block_entity);
+        self.tints.iter().for_each(|t| t.nspire_pack(w));
+        w.u8(self.tint_count);
+        w.opt(self.offset, |w, (h, v)| {
+            w.f32(h);
+            w.f32(v);
+        });
+        for b in [self.legacy_solid, self.overlay, self.leaves, self.blocks_flow, self.ice] {
+            w.bool(b);
+        }
+        w.u8(self.sturdy);
+        self.face.iter().for_each(|f| w.u8(*f));
+        self.cover.iter().for_each(|c| w.f32(*c));
+    }
+    fn nspire_unpack(r: &mut horizon_core::pack::Reader) -> horizon_core::pack::Result<Self> {
+        let (solid, full, permeable) = (r.bool()?, r.bool()?, r.bool()?);
+        let shade = r.f32()?;
+        let (emission, tier, emissive) = (r.u8()?, r.u8()?, r.bool()?);
+        let fluid = FluidState::nspire_unpack(r)?;
+        let (model, block_entity) = (r.bool()?, r.bool()?);
+        let tints = [Tint::nspire_unpack(r)?, Tint::nspire_unpack(r)?];
+        let tint_count = r.u8()?;
+        let offset = r.opt(|r| Ok((r.f32()?, r.f32()?)))?;
+        let (legacy_solid, overlay, leaves, blocks_flow, ice) = (r.bool()?, r.bool()?, r.bool()?, r.bool()?, r.bool()?);
+        let sturdy = r.u8()?;
+        let mut face = [0u8; 6];
+        for f in &mut face {
+            *f = r.u8()?;
+        }
+        let mut cover = [0f32; 6];
+        for c in &mut cover {
+            *c = r.f32()?;
+        }
+        Ok(Self {
+            solid,
+            full,
+            permeable,
+            shade,
+            emission,
+            tier,
+            emissive,
+            fluid,
+            model,
+            block_entity,
+            tints,
+            tint_count,
+            offset,
+            legacy_solid,
+            overlay,
+            leaves,
+            blocks_flow,
+            ice,
+            sturdy,
+            face,
+            cover,
+        })
+    }
+}
 impl MeshTables {
+    /// horizon-nspire: the tables for the PC-built pack, so the calculator
+    /// builds none (they need the block facts, 3.7 MiB there).
+    pub fn nspire_pack(&self, w: &mut horizon_core::pack::Writer) {
+        w.tag("mesh-tables");
+        w.seq(&self.info.rows, |w, i| i.nspire_pack(w));
+        w.seq(&self.info.index, |w, i| w.u16(*i));
+        self.visibility.nspire_pack(w);
+        for v in [self.water_still, self.water_flow, self.water_overlay, self.lava_still, self.lava_flow] {
+            w.u16(v);
+        }
+        w.seq(&self.animated_layers, |w, b| w.bool(*b));
+    }
+    pub fn nspire_unpack(r: &mut horizon_core::pack::Reader) -> horizon_core::pack::Result<Self> {
+        r.tag("mesh-tables")?;
+        let rows = r.seq(Info::nspire_unpack)?;
+        let index = r.seq(|r| r.u16())?;
+        let visibility = FaceVisibility::nspire_unpack(r)?;
+        let (water_still, water_flow, water_overlay, lava_still, lava_flow) = (r.u16()?, r.u16()?, r.u16()?, r.u16()?, r.u16()?);
+        let animated_layers = r.seq(|r| r.bool())?;
+        Ok(Self {
+            info: InfoTable { rows, index },
+            visibility,
+            water_still,
+            water_flow,
+            water_overlay,
+            lava_still,
+            lava_flow,
+            animated_layers,
+        })
+    }
+    /// horizon-nspire: (states, distinct Info rows).
+    pub fn nspire_distinct_info(&self) -> (usize, usize) {
+        let set: std::collections::HashSet<String> = self.info.iter().map(|i| format!("{i:?}")).collect();
+        (self.info.len(), set.len())
+    }
     pub fn new(
         assets: &Assets,
         render: &RenderAssets,
@@ -535,7 +737,7 @@ impl MeshTables {
             animated_layers[animation.layer as usize] = true;
         }
         let mut covers = std::collections::HashMap::new();
-        let mut info = Vec::with_capacity(facts.states.len());
+        let mut info = InfoTableBuilder::new(facts.states.len());
         for (id, s) in facts.states.iter().enumerate() {
             let state = assets
                 .registry
@@ -547,7 +749,7 @@ impl MeshTables {
             // BlockColors.createDefault: tint sources by block.
             let (tints, tint_count) = match name {
                 "large_fern" | "tall_grass" => {
-                    if props.get("half").map(String::as_str) == Some("upper") {
+                    if props.get("half").map(|v| v.as_str()) == Some("upper") {
                         ([Tint::TallGrassUpper; 2], 1)
                     } else {
                         ([Tint::Grass; 2], 1)
@@ -593,7 +795,7 @@ impl MeshTables {
             };
             let emissive = name == "magma_block"
                 || (matches!(name, "sculk_sensor" | "calibrated_sculk_sensor")
-                    && props.get("sculk_sensor_phase").map(String::as_str) == Some("active"));
+                    && props.get("sculk_sensor_phase").map(|v| v.as_str()) == Some("active"));
             // OffsetType.XZ/XYZ with getMaxHorizontalOffset/getMaxVerticalOffset.
             let offset = s.random_offset.then(|| {
                 let horizontal = if s.has_class("SpeleothemBlock") {
@@ -649,7 +851,7 @@ impl MeshTables {
             });
         }
         Ok(Self {
-            info,
+            info: info.finish(),
             visibility,
             water_still: layer("minecraft:block/water_still")?,
             water_flow: layer("minecraft:block/water_flow")?,
@@ -794,6 +996,34 @@ const P: usize = 16 + 2 * B as usize;
 #[inline]
 fn pi(x: i32, y: i32, z: i32) -> usize {
     ((y + B) as usize * P + (z + B) as usize) * P + (x + B) as usize
+}
+/// horizon-nspire: the fluid surfaces of the cells `cells` (section-relative)
+/// of section `sy` of the region's centre chunk, as `Mesher::mesh` makes them
+/// (`fluid::tesselate` over the same padded section), `water` giving a cell's
+/// water tint (`Tints::get(Resolver::Water)`). For an edit's remesh, where the
+/// models of the blocks come from elsewhere.
+pub fn nspire_fluids(
+    tables: &MeshTables,
+    region: &[[Option<&Chunk>; 3]; 3],
+    sy: i32,
+    cells: &[[i32; 3]],
+    water: &dyn Fn([i32; 3]) -> u32,
+) -> SectionMesh {
+    let mut pad = Padded::default();
+    pad.fill(region, sy, &mut Box::new([0; 4096]));
+    let mut out = SectionMesh::default();
+    for &[x, y, z] in cells {
+        let state = &tables.info[pad.blocks[pi(x, y, z)] as usize];
+        if state.fluid.kind() != FluidKind::Empty {
+            fluid::tesselate(tables, (false, false), &pad, water([x, y, z]), &mut out, [x, y, z]);
+        }
+    }
+    out
+}
+/// horizon-nspire: whether `layer` is one of the fluid sprites (still, flowing,
+/// overlay), which `nspire_fluids` draws.
+pub fn nspire_fluid_layer(tables: &MeshTables, layer: u16) -> bool {
+    [tables.water_still, tables.water_flow, tables.water_overlay, tables.lava_still, tables.lava_flow].contains(&layer)
 }
 /// Blocks and light of one section plus a `B`-block border.
 #[derive(Default)]
@@ -1074,7 +1304,33 @@ pub struct Mesher<'a> {
     /// The `cutoutLeaves` option (fancy graphics); off makes leaves opaque.
     pub cutout_leaves: bool,
 }
+/// horizon-nspire: one section's mesh buffers and the mesher's scratch,
+/// kept from section to section (`Mesher::nspire_mesh_into`): a mesh made
+/// fresh grew its vertex lists by doubling, a new block of up to ~400 KB a
+/// section, which a calculator heap cut up by the world making runs out of.
+#[derive(Default)]
+pub struct NspireMeshBuffers {
+    out: Option<SectionMesh>,
+    scratch: MeshScratch,
+}
+impl NspireMeshBuffers {
+    /// With room for `vertices` solid ones and a quarter as many translucent.
+    pub fn with_capacity(vertices: usize) -> Self {
+        let mut out = SectionMesh::default();
+        out.solid.reserve_exact(vertices);
+        out.translucent.reserve_exact(vertices / 4);
+        Self { out: Some(out), scratch: MeshScratch::default() }
+    }
+}
+
 impl Mesher<'_> {
+    /// horizon-nspire: `mesh` into buffers kept between calls; the mesh is
+    /// theirs until the next call.
+    pub fn nspire_mesh_into<'b>(&mut self, region: &[[Option<&Chunk>; 3]; 3], sy: i32, bufs: &'b mut NspireMeshBuffers) -> &'b SectionMesh {
+        let out = bufs.out.take().unwrap_or_default();
+        bufs.out.insert(self.mesh_reusing(region, sy, out, &mut bufs.scratch))
+    }
+
     /// `region[dz][dx]` are the chunks around the meshed column (centre 1,1).
     pub fn mesh(&mut self, region: &[[Option<&Chunk>; 3]; 3], sy: i32) -> SectionMesh {
         self.mesh_reusing(

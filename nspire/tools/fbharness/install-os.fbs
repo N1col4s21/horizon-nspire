@@ -1,0 +1,11 @@
+# Install OS 5.2 into an empty flash over emulated USB, then boot it
+# (resetting until it gets past the boot bar).
+wait 12000
+connect
+sendos /home/you/fb-kit/os.tcc2
+wait 80000
+reset
+boot 10 60000
+shot /home/you/fb-kit/booted.png
+saveflash
+save /home/you/fb-kit/booted.snap

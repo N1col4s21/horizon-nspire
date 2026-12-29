@@ -33,7 +33,7 @@ pub(super) fn step(p: [i32; 3], face: D) -> [i32; 3] {
     let n = normal(face);
     [p[0] + n[0], p[1] + n[1], p[2] + n[2]]
 }
-fn state<'a>(pad: &Padded, info: &'a [Info], p: [i32; 3]) -> &'a Info {
+fn state<'a>(pad: &Padded, info: &'a super::InfoTable, p: [i32; 3]) -> &'a Info {
     &info[pad.blocks[pi(p[0], p[1], p[2])] as usize]
 }
 /// `LightCoordsUtil.getLightCoords`: light at `p` as seen through `state`
@@ -304,7 +304,7 @@ pub(super) fn flat_position(
 /// and smooth light coords, by vertex index.
 pub(super) fn ambient_occlusion(
     pad: &Padded,
-    info: &[Info],
+    info: &super::InfoTable,
     own: &Info,
     pos: [i32; 3],
     positions: &[[f32; 3]; 4],

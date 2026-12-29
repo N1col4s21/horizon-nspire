@@ -1,0 +1,18 @@
+# After the world is built: Horizon's player walks, turns, jumps; a shot each step.
+shot /home/you/fb-kit/run/p0-spawn.png
+key w 1500
+wait 300
+shot /home/you/fb-kit/run/p1-walked.png
+key 6 700
+wait 300
+shot /home/you/fb-kit/run/p2-turned.png
+key w 1200
+key space 200
+wait 150
+shot /home/you/fb-kit/run/p3-jump.png
+wait 1500
+key 2 500
+wait 300
+shot /home/you/fb-kit/run/p4-lookdown.png
+key esc 300
+wait 2000

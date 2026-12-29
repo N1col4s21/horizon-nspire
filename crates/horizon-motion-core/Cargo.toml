@@ -1,0 +1,28 @@
+[package]
+name = "horizon-motion-core"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# horizon-nspire: the player's movement from horizon-client (motion.rs with its
+# air, jump, collision, fluid and support code, plus sprint, pose, landing and
+# health), compiled from horizon-client/src in place over horizon-render-core's
+# World, so it also builds for the TI-Nspire. See src/lib.rs.
+[dependencies]
+horizon-assets = { path = "../horizon-assets" }
+horizon-client-core = { path = "../horizon-client-core" }
+horizon-core = { path = "../horizon-core" }
+horizon-items = { path = "../horizon-items" }
+horizon-render-core = { path = "../horizon-render-core" }
+horizon-world = { path = "../horizon-world" }
+horizon-protocol = { path = "../horizon-protocol" }
+horizon-command = { path = "../horizon-command" }
+glam = "0.30"
+log = "0.4"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1.0.151", features = ["raw_value"] }
+
+[features]
+default = ["nspire-slice"]
+# Leaves out the parts of the shared sources that reach saving, mobs and the window.
+nspire-slice = []

@@ -520,7 +520,7 @@ mod tests {
             ..Default::default()
         };
         let facts = BlockFacts {
-            states: Vec::new(),
+            states: Default::default(),
             air: horizon_world::registry::BlockStateId(0),
         };
         let mut world = world_with(
@@ -607,7 +607,7 @@ mod tests {
             ..Default::default()
         };
         let facts = BlockFacts {
-            states: Vec::new(),
+            states: Default::default(),
             air: horizon_world::registry::BlockStateId(0),
         };
         // Grass everywhere, one stone block 10 blocks north of the player.

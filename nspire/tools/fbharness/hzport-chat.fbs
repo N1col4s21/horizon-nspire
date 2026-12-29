@@ -1,0 +1,157 @@
+# Chat + commands in the creative Nether save: give, tp, an error; the log has the heap
+shot /home/you/fb-kit/run/v0-title.png
+key enter 200
+wait 2000
+key enter 200
+wait 60000
+shot /home/you/fb-kit/run/k0-play.png
+key div 150
+wait 250
+key g 150
+wait 250
+key i 150
+wait 250
+key v 150
+wait 250
+key e 150
+wait 250
+key space 150
+wait 250
+key punct 150
+wait 250
+key s 150
+wait 250
+key space 150
+wait 250
+key d 150
+wait 250
+key i 150
+wait 250
+key a 150
+wait 250
+key m 150
+wait 250
+key o 150
+wait 250
+key n 150
+wait 250
+key d 150
+wait 250
+key space 150
+wait 250
+key 5 150
+wait 250
+wait 1000
+# typed
+key enter 200
+wait 3000
+key div 150
+wait 250
+key t 150
+wait 250
+key p 150
+wait 250
+key space 150
+wait 250
+key ee 150
+wait 250
+key space 150
+wait 250
+key ee 150
+wait 250
+key 3 150
+wait 250
+key space 150
+wait 250
+key ee 150
+wait 250
+wait 1000
+# typed
+key enter 200
+wait 3000
+key div 150
+wait 250
+key t 150
+wait 250
+key i 150
+wait 250
+key m 150
+wait 250
+key e 150
+wait 250
+key space 150
+wait 250
+key s 150
+wait 250
+key e 150
+wait 250
+key t 150
+wait 250
+key space 150
+wait 250
+key d 150
+wait 250
+key a 150
+wait 250
+key y 150
+wait 250
+wait 1000
+# typed
+key enter 200
+wait 3000
+key div 150
+wait 250
+key s 150
+wait 250
+key u 150
+wait 250
+key m 150
+wait 250
+key m 150
+wait 250
+key o 150
+wait 250
+key n 150
+wait 250
+key space 150
+wait 250
+key p 150
+wait 250
+key i 150
+wait 250
+key g 150
+wait 250
+key space 150
+wait 250
+key ee 150
+wait 250
+key 2 150
+wait 250
+key space 150
+wait 250
+key ee 150
+wait 250
+key space 150
+wait 250
+key ee 150
+wait 250
+wait 1000
+shot /home/you/fb-kit/run/k-typed.png
+key enter 200
+wait 3000
+shot /home/you/fb-kit/run/k1-after.png
+wait 12000
+key esc 200
+wait 2000
+key 2 200
+wait 500
+key 2 200
+wait 500
+key 2 200
+wait 500
+key 2 200
+wait 500
+key 2 200
+wait 500
+key enter 300
+wait 15000
